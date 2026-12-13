@@ -19,6 +19,20 @@ import {
   updateIdea,
   updateTopic
 } from '../db/store'
+import {
+  confirmTask,
+  createTask,
+  genDrafts,
+  getTask,
+  listTasks,
+  loadTasks,
+  readTranscript,
+  renderClips,
+  saveCopy,
+  setClips,
+  startMaster
+} from '../workbench'
+import type { WbClip, WbCopy } from '../../shared/types'
 
 export function registerIpc(): void {
   ipcMain.handle('leedesk:list-topics', () => listTopics())
@@ -67,4 +81,70 @@ export function registerIpc(): void {
   ipcMain.handle('leedesk:create-output', (_event, topicId: string, kind) => createContentOutput(topicId, kind))
   ipcMain.handle('leedesk:update-output', (_event, outputId: string, input) => updateContentOutput(outputId, input))
   ipcMain.handle('leedesk:delete-output', (_event, outputId: string) => deleteContentOutput(outputId))
+
+  // ===== 视频播客工作台 =====
+  loadTasks()
+
+  ipcMain.handle('wb:list', () => listTasks())
+
+  ipcMain.handle('wb:create', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '选择音视频素材',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '音视频', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v', 'avi', 'mp3', 'wav', 'm4a', 'flac', 'aac', 'ogg', 'opus'] }
+      ]
+    })
+    if (result.canceled) return []
+    const created = result.filePaths
+      .map((p) => createTask(p))
+      .filter((t): t is NonNullable<typeof t> => t !== null)
+    return created
+  })
+
+  ipcMain.handle('wb:start-master', (_event, taskId: string) => {
+    const task = getTask(taskId)
+    if (task && !task.hasVideo) startMaster(task)
+    return true
+  })
+
+  ipcMain.handle('wb:set-clips', (_event, taskId: string, clips: WbClip[]) => {
+    const task = getTask(taskId)
+    if (task) setClips(task, clips)
+    return true
+  })
+
+  ipcMain.handle('wb:render-clips', (_event, taskId: string) => {
+    const task = getTask(taskId)
+    if (task) renderClips(task)
+    return true
+  })
+
+  ipcMain.handle('wb:gen-drafts', (_event, taskId: string) => {
+    const task = getTask(taskId)
+    if (task) genDrafts(task)
+    return true
+  })
+
+  ipcMain.handle('wb:save-copy', (_event, taskId: string, copy: WbCopy) => {
+    const task = getTask(taskId)
+    if (task) saveCopy(task, copy)
+    return true
+  })
+
+  ipcMain.handle('wb:confirm', (_event, taskId: string) => {
+    const task = getTask(taskId)
+    if (task) confirmTask(task)
+    return true
+  })
+
+  ipcMain.handle('wb:read-transcript', (_event, taskId: string) => {
+    const task = getTask(taskId)
+    return task ? readTranscript(task) : ''
+  })
+
+  ipcMain.handle('wb:reveal', (_event, dirPath: string) => {
+    shell.openPath(dirPath)
+    return true
+  })
 }

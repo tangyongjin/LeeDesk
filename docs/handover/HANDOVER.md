@@ -7,8 +7,10 @@
 - 支持独立灵感池、选题素材库、链接素材、多内容产出。
 - `npm run dev` 可启动。
 - 数据保存在 `data/leedesk.json`；本地素材采用「引用原位置」。
-- 新增：**视频播客自动化工作台（003）**一期已建成，载体为独立 Agent Skill
-  `~/.agents/skills/media-workbench/`，工作区在本仓库 `workbench/` 目录（见 003 需求文档）。
+- 新增：**视频播客自动化工作台（003）**一期已建成。
+  - 引擎：独立 Agent Skill `~/.agents/skills/media-workbench/`（转写/正片/切片/草稿脚本，uv 环境）
+  - 界面（新增常驻 UI）：LeeDesk 侧边栏「视频工作台」页，main 进程 spawn 引擎脚本，任务实时推送
+  - 工作区在本仓库 `workbench/` 目录（inbox/output/config/tasks.json，见 003 需求文档）
 
 ## 已完成
 ### 003 视频播客自动化工作台一期（2026-12-13）
@@ -19,6 +21,13 @@
 - 剪映草稿：复用 jianying-editor skill，每条字幕独立轨道，overwrite 自修复
 - 四平台文案与高光选段由 Agent 在对话中生成，确认闸门强制人工确认
 - 全链路冒烟测试通过（转写/正片/双分支切片/草稿）
+
+### 003b 工作台常驻界面（2026-12-13）
+- 侧边栏新增「视频工作台」页（src/renderer/src/pages/Workbench.tsx）
+- main 新增 src/main/workbench/index.ts：任务 CRUD（workbench/tasks.json）、spawn 引擎、步骤状态机
+- 流程：添加素材 → 自动转写（播客自动出正片）→ 界面编辑高光切片/四平台文案 → 渲染切片或剪映草稿 → 确认写入 manifest.json
+- preload 暴露 wb* API + wbSubscribe 任务变更推送
+- 引擎脚本保持独立可升级，界面只做驱动与确认闸门
 
 ### 001 选题素材闭环
 - 选题新建、标题 / 说明编辑、状态筛选、标题搜索、删除

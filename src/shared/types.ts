@@ -106,3 +106,62 @@ export interface LinkMetadata {
   title: string
   summary: string
 }
+
+// ===== 视频播客工作台 =====
+
+export type WbStepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+
+export interface WbStep {
+  status: WbStepStatus
+  log?: string
+}
+
+export interface WbClip {
+  index: number
+  title: string
+  start: number
+  end: number
+  reason?: string
+  file?: string
+}
+
+export interface WbCopyDoc {
+  title: string
+  body: string
+  tags: string
+  cover: string
+}
+
+export type WbPlatform = 'douyin' | 'xiaohongshu' | 'shipinhao' | 'fuwuhao'
+
+export type WbCopy = Record<WbPlatform, WbCopyDoc>
+
+export type WbTaskStatus = 'running' | 'ready' | 'confirmed' | 'failed'
+
+export interface WorkbenchTask {
+  id: string
+  name: string
+  sourcePath: string
+  dir: string
+  hasVideo: boolean
+  status: WbTaskStatus
+  steps: {
+    transcribe: WbStep
+    master: WbStep
+    clips: WbStep
+    drafts: WbStep
+  }
+  transcriptPath?: string
+  masterPath?: string
+  clips: WbClip[]
+  copy: WbCopy
+  createdAt: string
+  updatedAt: string
+}
+
+export const emptyWbCopy: WbCopy = {
+  douyin: { title: '', body: '', tags: '', cover: '' },
+  xiaohongshu: { title: '', body: '', tags: '', cover: '' },
+  shipinhao: { title: '', body: '', tags: '', cover: '' },
+  fuwuhao: { title: '', body: '', tags: '', cover: '' }
+}

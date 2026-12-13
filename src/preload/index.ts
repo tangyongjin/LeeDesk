@@ -8,6 +8,7 @@ import type {
   UpdateIdeaInput,
   UpdateTopicInput
 } from '../shared/types'
+import type { WbClip, WbCopy } from '../shared/types'
 
 contextBridge.exposeInMainWorld('leedesk', {
   listTopics: () => ipcRenderer.invoke('leedesk:list-topics'),
@@ -33,5 +34,22 @@ contextBridge.exposeInMainWorld('leedesk', {
 
   createOutput: (topicId: string, kind: ContentKind) => ipcRenderer.invoke('leedesk:create-output', topicId, kind),
   updateOutput: (outputId: string, input: UpdateContentInput) => ipcRenderer.invoke('leedesk:update-output', outputId, input),
-  deleteOutput: (outputId: string) => ipcRenderer.invoke('leedesk:delete-output', outputId)
+  deleteOutput: (outputId: string) => ipcRenderer.invoke('leedesk:delete-output', outputId),
+
+  // 工作台
+  wbList: () => ipcRenderer.invoke('wb:list'),
+  wbCreate: () => ipcRenderer.invoke('wb:create'),
+  wbStartMaster: (taskId: string) => ipcRenderer.invoke('wb:start-master', taskId),
+  wbSetClips: (taskId: string, clips: WbClip[]) => ipcRenderer.invoke('wb:set-clips', taskId, clips),
+  wbRenderClips: (taskId: string) => ipcRenderer.invoke('wb:render-clips', taskId),
+  wbGenDrafts: (taskId: string) => ipcRenderer.invoke('wb:gen-drafts', taskId),
+  wbSaveCopy: (taskId: string, copy: WbCopy) => ipcRenderer.invoke('wb:save-copy', taskId, copy),
+  wbConfirm: (taskId: string) => ipcRenderer.invoke('wb:confirm', taskId),
+  wbReadTranscript: (taskId: string) => ipcRenderer.invoke('wb:read-transcript', taskId),
+  wbReveal: (dirPath: string) => ipcRenderer.invoke('wb:reveal', dirPath),
+  wbSubscribe: (cb: () => void) => {
+    const handler = () => cb()
+    ipcRenderer.on('wb:tasks-updated', handler)
+    return () => { ipcRenderer.removeListener('wb:tasks-updated', handler) }
+  }
 })

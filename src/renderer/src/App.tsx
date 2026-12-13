@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Workbench from './pages/Workbench'
 import type {
   AssetKind,
   ContentKind,
@@ -53,7 +54,7 @@ function assetUrl(assetPath: string): string {
   return `asset://local/${encodeURIComponent(assetPath)}`
 }
 
-type View = 'ideas' | 'topics'
+type View = 'ideas' | 'topics' | 'workbench'
 
 function App(): JSX.Element {
   const [view, setView] = useState<View>('topics')
@@ -286,6 +287,13 @@ function App(): JSX.Element {
             onClick={() => setView('topics')}
           >
             选题工作台
+          </button>
+          <button
+            className={view === 'workbench' ? 'active' : ''}
+            type="button"
+            onClick={() => setView('workbench')}
+          >
+            视频工作台
           </button>
         </nav>
 
@@ -747,6 +755,8 @@ function App(): JSX.Element {
             </section>
           </>
         )}
+
+        {view === 'workbench' && <Workbench />}
       </main>
     </div>
   )

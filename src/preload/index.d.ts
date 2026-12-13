@@ -10,7 +10,10 @@ import type {
   UpdateAssetInput,
   UpdateContentInput,
   UpdateIdeaInput,
-  UpdateTopicInput
+  UpdateTopicInput,
+  WbClip,
+  WbCopy,
+  WorkbenchTask
 } from '../shared/types'
 
 export interface LeeDeskAPI {
@@ -38,4 +41,17 @@ export interface LeeDeskAPI {
   createOutput: (topicId: string, kind: ContentKind) => Promise<ContentOutput>
   updateOutput: (outputId: string, input: UpdateContentInput) => Promise<ContentOutput>
   deleteOutput: (outputId: string) => Promise<void>
+
+  // 工作台
+  wbList: () => Promise<WorkbenchTask[]>
+  wbCreate: () => Promise<WorkbenchTask[]>
+  wbStartMaster: (taskId: string) => Promise<boolean>
+  wbSetClips: (taskId: string, clips: WbClip[]) => Promise<boolean>
+  wbRenderClips: (taskId: string) => Promise<boolean>
+  wbGenDrafts: (taskId: string) => Promise<boolean>
+  wbSaveCopy: (taskId: string, copy: WbCopy) => Promise<boolean>
+  wbConfirm: (taskId: string) => Promise<boolean>
+  wbReadTranscript: (taskId: string) => Promise<string>
+  wbReveal: (dirPath: string) => Promise<boolean>
+  wbSubscribe: (cb: () => void) => () => void
 }
