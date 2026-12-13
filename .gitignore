@@ -3,3 +3,4 @@ dist/
 out/
 data/*.db
 data/*.sqlite*
+data/leedesk.json
