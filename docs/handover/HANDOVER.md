@@ -7,8 +7,19 @@
 - 支持独立灵感池、选题素材库、链接素材、多内容产出。
 - `npm run dev` 可启动。
 - 数据保存在 `data/leedesk.json`；本地素材采用「引用原位置」。
+- 新增：**视频播客自动化工作台（003）**一期已建成，载体为独立 Agent Skill
+  `~/.agents/skills/media-workbench/`，工作区在本仓库 `workbench/` 目录（见 003 需求文档）。
 
 ## 已完成
+### 003 视频播客自动化工作台一期（2026-12-13）
+- Skill：`media-workbench`（SKILL.md + scripts，uv 管理独立 Python 3.12 环境）
+- 本地 ASR 转写：mlx-whisper（medium q4，M1 加速，走 hf-mirror），词级时间戳，产出 transcript.json/txt
+- 播客正片：去长静音 + 填充词 + afftdn 降噪 + -16 LUFS（numpy 采样级处理）
+- 9:16 切片：动态字幕(ASS) + 标题卡 + 波形卡片；横屏视频模糊背景、竖屏铺满、纯音频大波形三种版式
+- 剪映草稿：复用 jianying-editor skill，每条字幕独立轨道，overwrite 自修复
+- 四平台文案与高光选段由 Agent 在对话中生成，确认闸门强制人工确认
+- 全链路冒烟测试通过（转写/正片/双分支切片/草稿）
+
 ### 001 选题素材闭环
 - 选题新建、标题 / 说明编辑、状态筛选、标题搜索、删除
 - 本地文件 / 文件夹导入
@@ -53,3 +64,7 @@
 - 国内下载 Electron 二进制会卡死在 postinstall：用 `.npmrc` 里的 `electron_mirror` 走 npmmirror。
 - Electron 33 内部 Node 是 20.x，不能直接依赖系统 Node 22 的 `node:sqlite`。
 - 部分网站会反爬、超时或依赖 JS 渲染，链接抓取失败时仍保存链接本身。
+- ffmpeg `showwaves`/`showfreqs` 动态滤镜与本机 ffmpeg 的 overlay 合成存在时序 bug（rate=30 时波形完全不出现、showfreqs 随时间衰减），改用 `showwavespic` 静态波形图 + `-loop 1` 叠加，稳定。
+- ffmpeg 滤镜尺寸参数必须用 `x` 分隔（`s=920x600`），用冒号会被当成参数分隔符报错。
+- 剪映 Mac 新版 App 名为 `VideoFusion-macOS.app`（bundle id `com.lemon.lvpro`），草稿库在 `~/Movies/JianyingPro/User Data/Projects/com.lveditor.draft/`。
+- Whisper 段落有微重叠，剪映同一文本轨会报 SegmentOverlap，需每条字幕独立 track。

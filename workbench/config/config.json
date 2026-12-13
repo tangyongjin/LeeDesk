@@ -1,0 +1,25 @@
+{
+  "asr_model": "mlx-community/whisper-medium-mlx-q4",
+  "podcast": {
+    "lufs": -16,
+    "silence_min_s": 0.9,
+    "silence_keep_s": 0.3,
+    "silence_threshold_db": -35,
+    "denoise": true,
+    "fillers": ["嗯", "呃", "嗯嗯", "呃呃", "啊", "哎", "诶", "啊这"],
+    "filler_max_dur": 1.0
+  },
+  "clips": {
+    "count": "3-5",
+    "min_s": 30,
+    "max_s": 90,
+    "lufs": -14,
+    "subtitle_margin_v": 330,
+    "card_bg": "0x15151F",
+    "wave_colors": "0x7C6CFF|0x4FC3F7"
+  },
+  "tts_voice": "zh-CN-YunxiNeural",
+  "intro": null,
+  "outro": null,
+  "platforms": ["douyin", "xiaohongshu", "shipinhao", "fuwuhao"]
+}

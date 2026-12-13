@@ -4,3 +4,7 @@ out/
 data/*.db
 data/*.sqlite*
 data/leedesk.json
+
+# 工作台素材与产物（大文件不入库）
+workbench/inbox/
+workbench/output/
