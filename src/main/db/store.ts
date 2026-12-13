@@ -4,23 +4,32 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type {
   AssetKind,
+  ContentKind,
+  ContentOutput,
+  CreateIdeaInput,
   CreateTopicInput,
+  Inspiration,
   Topic,
   TopicAsset,
   TopicDetail,
-  TopicStatus,
   UpdateAssetInput,
+  UpdateContentInput,
+  UpdateIdeaInput,
   UpdateTopicInput
 } from '../../shared/types'
 
 interface StoreState {
   topics: Topic[]
   assets: TopicAsset[]
+  ideas: Inspiration[]
+  outputs: ContentOutput[]
 }
 
 const defaultState: StoreState = {
   topics: [],
-  assets: []
+  assets: [],
+  ideas: [],
+  outputs: []
 }
 
 const extensionKinds: Record<string, AssetKind> = {
@@ -62,7 +71,9 @@ function readState(filePath: string): StoreState {
     const parsed = JSON.parse(raw) as Partial<StoreState>
     return {
       topics: parsed.topics ?? [],
-      assets: parsed.assets ?? []
+      assets: parsed.assets ?? [],
+      ideas: parsed.ideas ?? [],
+      outputs: parsed.outputs ?? []
     }
   } catch {
     return { ...defaultState }
@@ -71,6 +82,13 @@ function readState(filePath: string): StoreState {
 
 function getAssetKind(filePath: string): AssetKind {
   return extensionKinds[path.extname(filePath).toLowerCase()] ?? 'other'
+}
+
+const storePath = getStorePath()
+let state = readState(storePath)
+
+function save(): void {
+  fs.writeFileSync(storePath, JSON.stringify(state, null, 2), 'utf8')
 }
 
 function getTopic(topicId: string): Topic {
@@ -85,11 +103,16 @@ function getAsset(assetId: string): TopicAsset {
   return asset
 }
 
-const storePath = getStorePath()
-let state = readState(storePath)
+function getIdea(ideaId: string): Inspiration {
+  const idea = state.ideas.find((item) => item.id === ideaId)
+  if (!idea) throw new Error(`灵感不存在：${ideaId}`)
+  return idea
+}
 
-function save(): void {
-  fs.writeFileSync(storePath, JSON.stringify(state, null, 2), 'utf8')
+function getOutput(outputId: string): ContentOutput {
+  const output = state.outputs.find((item) => item.id === outputId)
+  if (!output) throw new Error(`内容产出不存在：${outputId}`)
+  return output
 }
 
 function collectFiles(inputPath: string): string[] {
@@ -114,20 +137,34 @@ export function listTopics(): Topic[] {
   return [...state.topics].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
+export function listIdeas(): Inspiration[] {
+  return [...state.ideas].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
 export function getTopicDetail(topicId: string): TopicDetail {
+  getTopic(topicId)
   return {
     topic: getTopic(topicId),
     assets: state.assets
       .filter((asset) => asset.topicId === topicId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    outputs: state.outputs
+      .filter((output) => output.topicId === topicId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    ideas: state.ideas
+      .filter((idea) => idea.topicIds.includes(topicId))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 }
 
 export function createTopic(input: CreateTopicInput): Topic {
+  const title = input.title.trim()
+  if (!title) throw new Error('选题标题不能为空')
+
   const now = new Date().toISOString()
   const topic: Topic = {
     id: crypto.randomUUID(),
-    title: input.title.trim(),
+    title,
     note: input.note?.trim() ?? '',
     status: 'idea',
     createdAt: now,
@@ -152,6 +189,11 @@ export function deleteTopic(topicId: string): void {
   getTopic(topicId)
   state.topics = state.topics.filter((topic) => topic.id !== topicId)
   state.assets = state.assets.filter((asset) => asset.topicId !== topicId)
+  state.outputs = state.outputs.filter((output) => output.topicId !== topicId)
+
+  for (const idea of state.ideas) {
+    idea.topicIds = idea.topicIds.filter((id) => id !== topicId)
+  }
   save()
 }
 
@@ -185,6 +227,104 @@ export function importPaths(topicId: string, paths: string[]): TopicAsset[] {
   return imported
 }
 
+function decodeHtml(value: string): string {
+  return value
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .trim()
+}
+
+function getMetaContent(html: string, key: string): string {
+  const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const tagPattern = new RegExp(
+    `<meta[^>]+(?:property|name)\\s*=\\s*["']${escapedKey}["'][^>]*>`,
+    'i'
+  )
+  const tag = html.match(tagPattern)?.[0] ?? ''
+  const content = tag.match(/content\s*=\s*["']([^"']+)["']/i)?.[1] ?? ''
+  return decodeHtml(content)
+}
+
+export async function fetchLinkMetadata(inputUrl: string): Promise<{ url: string; title: string; summary: string }> {
+  const raw = inputUrl.trim()
+  if (!raw) throw new Error('链接不能为空')
+
+  let url: URL
+  try {
+    url = new URL(raw.startsWith('http://') || raw.startsWith('https://') ? raw : `https://${raw}`)
+  } catch {
+    throw new Error('链接格式不正确')
+  }
+
+  let html = ''
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 LeeDesk/0.1',
+        accept: 'text/html,application/xhtml+xml'
+      }
+    })
+
+    const contentType = response.headers.get('content-type') ?? ''
+    if (response.ok && contentType.includes('text/html')) {
+      html = await response.text()
+    }
+  } catch {
+    // 网站可能反爬、超时或需要 JS 渲染，此时仍保存链接本身。
+  }
+
+  const title = decodeHtml(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '')
+    || getMetaContent(html, 'og:title')
+    || url.hostname
+
+  const summary = getMetaContent(html, 'og:description')
+    || getMetaContent(html, 'description')
+    || decodeHtml(
+      html
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .slice(0, 320)
+    )
+
+  return {
+    url: url.toString(),
+    title: title.slice(0, 180),
+    summary: summary.slice(0, 480)
+  }
+}
+
+export async function addLink(topicId: string, inputUrl: string): Promise<TopicAsset> {
+  getTopic(topicId)
+  const metadata = await fetchLinkMetadata(inputUrl)
+  const now = new Date().toISOString()
+  const asset: TopicAsset = {
+    id: crypto.randomUUID(),
+    topicId,
+    name: metadata.title,
+    path: '',
+    kind: 'link',
+    size: 0,
+    note: '',
+    url: metadata.url,
+    summary: metadata.summary,
+    createdAt: now,
+    updatedAt: now
+  }
+
+  state.assets.push(asset)
+  const topic = getTopic(topicId)
+  topic.updatedAt = new Date().toISOString()
+  save()
+  return asset
+}
+
 export function updateAsset(assetId: string, input: UpdateAssetInput): TopicAsset {
   const asset = getAsset(assetId)
   if (input.note !== undefined) asset.note = input.note
@@ -196,5 +336,101 @@ export function updateAsset(assetId: string, input: UpdateAssetInput): TopicAsse
 export function deleteAsset(assetId: string): void {
   getAsset(assetId)
   state.assets = state.assets.filter((asset) => asset.id !== assetId)
+  save()
+}
+
+export function createIdea(input: CreateIdeaInput): Inspiration {
+  const text = input.text.trim()
+  if (!text) throw new Error('灵感内容不能为空')
+
+  const now = new Date().toISOString()
+  const idea: Inspiration = {
+    id: crypto.randomUUID(),
+    text,
+    topicIds: [],
+    createdAt: now,
+    updatedAt: now
+  }
+  state.ideas.push(idea)
+  save()
+  return idea
+}
+
+export function updateIdea(ideaId: string, input: UpdateIdeaInput): Inspiration {
+  const idea = getIdea(ideaId)
+  if (input.text !== undefined) {
+    const text = input.text.trim()
+    if (!text) throw new Error('灵感内容不能为空')
+    idea.text = text
+  }
+  idea.updatedAt = new Date().toISOString()
+  save()
+  return idea
+}
+
+export function deleteIdea(ideaId: string): void {
+  getIdea(ideaId)
+  state.ideas = state.ideas.filter((idea) => idea.id !== ideaId)
+  save()
+}
+
+export function linkIdeaToTopic(ideaId: string, topicId: string): Inspiration {
+  const idea = getIdea(ideaId)
+  getTopic(topicId)
+  if (!idea.topicIds.includes(topicId)) idea.topicIds.push(topicId)
+  idea.updatedAt = new Date().toISOString()
+  save()
+  return idea
+}
+
+export function unlinkIdeaFromTopic(ideaId: string, topicId: string): Inspiration {
+  const idea = getIdea(ideaId)
+  idea.topicIds = idea.topicIds.filter((id) => id !== topicId)
+  idea.updatedAt = new Date().toISOString()
+  save()
+  return idea
+}
+
+export function createContentOutput(topicId: string, kind: ContentKind): ContentOutput {
+  getTopic(topicId)
+  const now = new Date().toISOString()
+  const output: ContentOutput = {
+    id: crypto.randomUUID(),
+    topicId,
+    kind,
+    title: kind === 'short_video' ? '新短视频' : '新播客',
+    script: '',
+    storyboard: '',
+    coverNote: '',
+    outline: '',
+    talkingPoints: '',
+    showNotes: '',
+    createdAt: now,
+    updatedAt: now
+  }
+  state.outputs.push(output)
+  const topic = getTopic(topicId)
+  topic.updatedAt = new Date().toISOString()
+  save()
+  return output
+}
+
+export function updateContentOutput(outputId: string, input: UpdateContentInput): ContentOutput {
+  const output = getOutput(outputId)
+  if (input.title !== undefined) output.title = input.title.trim() || output.title
+  if (input.script !== undefined) output.script = input.script
+  if (input.storyboard !== undefined) output.storyboard = input.storyboard
+  if (input.coverNote !== undefined) output.coverNote = input.coverNote
+  if (input.outline !== undefined) output.outline = input.outline
+  if (input.talkingPoints !== undefined) output.talkingPoints = input.talkingPoints
+  if (input.showNotes !== undefined) output.showNotes = input.showNotes
+  output.updatedAt = new Date().toISOString()
+  save()
+  return output
+}
+
+export function deleteContentOutput(outputId: string): void {
+  getOutput(outputId)
+  state.outputs = state.outputs.filter((output) => output.id !== outputId)
   save()
 }

@@ -5,7 +5,15 @@ export type TopicStatus =
   | 'produced'
   | 'archived'
 
-export type AssetKind = 'image' | 'video' | 'audio' | 'document' | 'other'
+export type AssetKind =
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'document'
+  | 'link'
+  | 'other'
+
+export type ContentKind = 'short_video' | 'podcast'
 
 export interface Topic {
   id: string
@@ -24,6 +32,31 @@ export interface TopicAsset {
   kind: AssetKind
   size: number
   note: string
+  url?: string
+  summary?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Inspiration {
+  id: string
+  text: string
+  topicIds: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ContentOutput {
+  id: string
+  topicId: string
+  kind: ContentKind
+  title: string
+  script: string
+  storyboard: string
+  coverNote: string
+  outline: string
+  talkingPoints: string
+  showNotes: string
   createdAt: string
   updatedAt: string
 }
@@ -31,6 +64,8 @@ export interface TopicAsset {
 export interface TopicDetail {
   topic: Topic
   assets: TopicAsset[]
+  outputs: ContentOutput[]
+  ideas: Inspiration[]
 }
 
 export interface CreateTopicInput {
@@ -46,4 +81,28 @@ export interface UpdateTopicInput {
 
 export interface UpdateAssetInput {
   note?: string
+}
+
+export interface CreateIdeaInput {
+  text: string
+}
+
+export interface UpdateIdeaInput {
+  text?: string
+}
+
+export interface UpdateContentInput {
+  title?: string
+  script?: string
+  storyboard?: string
+  coverNote?: string
+  outline?: string
+  talkingPoints?: string
+  showNotes?: string
+}
+
+export interface LinkMetadata {
+  url: string
+  title: string
+  summary: string
 }
