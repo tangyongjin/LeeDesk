@@ -41,9 +41,16 @@ LeeDesk/
 
 ## 技术栈
 - Electron
--  数据库:如果需要，使用sqilite
+- 构建：electron-vite（main / preload / renderer 三端统一构建）
+- 前端框架：React
+- 数据库:如果需要，使用sqilite
 -  前端/后端: TypeScript
 -  不要过度防御
+
+## 常用命令
+- `npm run dev` 开发（热更新）
+- `npm run build` 构建
+- `npm run typecheck` 类型检查
 
 ## 开发流程
 -  合适时候及时自动提交
