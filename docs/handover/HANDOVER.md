@@ -6,7 +6,17 @@
 - 工程结构已迁移：应用代码与依赖位于 `app/`，媒体工作区保持根目录 `workbench/`，选题运行数据保持 `data/`。
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
+- 核心文件流程已接入 Vitest，`cd app && npm test` 可自动回归，不启动完整 Electron UI。
 ## 已完成
+### 013 核心文件流程自动测试（2026-12-14）
+- 引入 Vitest 2.x，提供 `npm test` 与 `npm run test:watch`
+- 自动覆盖选题创建、文件/文件夹导入、素材标签规范化、备注、内容产出关联与去重
+- 自动覆盖缺失素材检测、修复保留 ID/备注/关联、删除素材清理关联、JSON 重载、原子保存无临时残留
+- 自动覆盖损坏 JSON 备份恢复、工作台 inbox 移动、外部文件复制、任务持久化、确认 manifest 生成、非媒体文件忽略
+- 测试 mock Electron 与外部引擎，不污染真实数据，不执行真实 ASR / Python
+- 修复 `updateAsset` 漏处理 `tags` 字段的问题
+- `npm test`、`npm run typecheck` 与 `npm run build` 通过
+
 ### 012 工作台确认面板成片路径（2026-12-14）
 - 确认侧滑面板显示「成片 / 源素材」本地路径
 - 播客任务优先显示 `masterPath`

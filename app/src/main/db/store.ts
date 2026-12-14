@@ -437,6 +437,8 @@ export function updateAsset(assetId: string, input: UpdateAssetInput): TopicAsse
     asset.metadataStatus = input.metadataStatus
   }
 
+  if (input.tags !== undefined) asset.tags = normalizeTags(input.tags)
+
   if (asset.kind === 'link' && (input.title !== undefined || input.summary !== undefined)) {
     asset.metadataStatus = 'manual'
   }

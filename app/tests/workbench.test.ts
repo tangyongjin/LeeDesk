@@ -1,0 +1,133 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const engine = vi.hoisted(() => ({
+  spawn: vi.fn()
+}))
+
+const electronPaths = vi.hoisted(() => ({
+  appPath: '',
+  userData: ''
+}))
+
+vi.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getAppPath: () => electronPaths.appPath,
+    getPath: () => electronPaths.userData
+  },
+  BrowserWindow: {
+    getAllWindows: () => []
+  },
+  Notification: Object.assign(function Notification() {}, {
+    isSupported: () => false
+  })
+}))
+
+vi.mock('node:child_process', () => ({
+  spawn: engine.spawn
+}))
+
+function makeChild() {
+  const child = new EventEmitter() as EventEmitter & {
+    stdout: EventEmitter
+    stderr: EventEmitter
+  }
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  queueMicrotask(() => child.emit('close', 0))
+  return child
+}
+
+let root = ''
+let workspace = ''
+
+async function loadWorkbench() {
+  vi.resetModules()
+  process.env.WB_ROOT = workspace
+  electronPaths.appPath = path.join(root, 'app')
+  electronPaths.userData = path.join(root, 'userdata')
+  return await import('../src/main/workbench/index')
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'leedesk-workbench-'))
+  workspace = path.join(root, 'workbench')
+  fs.mkdirSync(path.join(workspace, 'inbox'), { recursive: true })
+  engine.spawn.mockReset()
+  engine.spawn.mockImplementation(() => makeChild())
+})
+
+afterEach(() => {
+  vi.resetModules()
+  delete process.env.WB_ROOT
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('工作台 inbox、外部素材、确认与忽略非媒体文件流程', async () => {
+  const inboxPath = path.join(workspace, 'inbox', 'inbox-video.mp4')
+  fs.writeFileSync(inboxPath, 'video')
+  const outsidePath = path.join(root, 'outside-audio.mp3')
+  fs.writeFileSync(outsidePath, 'audio')
+
+  const workbench = await loadWorkbench()
+  const videoTask = workbench.createTask(inboxPath)
+  expect(videoTask).not.toBeNull()
+  if (!videoTask) throw new Error('视频任务创建失败')
+
+  expect(fs.existsSync(inboxPath)).toBe(false)
+  expect(fs.existsSync(videoTask.sourcePath)).toBe(true)
+  expect(videoTask.sourcePath).toBe(path.join(videoTask.dir, 'inbox-video.mp4'))
+
+  // 音频任务会连续调用转写与正片引擎；外部文件应复制而不是移动。
+  const audioTask = workbench.createTask(outsidePath)
+  expect(audioTask).not.toBeNull()
+  expect(fs.existsSync(outsidePath)).toBe(true)
+  if (!audioTask) throw new Error('音频任务创建失败')
+  expect(fs.existsSync(audioTask.sourcePath)).toBe(true)
+
+  await vi.waitFor(() => {
+    expect(videoTask.status).toBe('ready')
+    expect(audioTask.status).toBe('ready')
+  })
+  expect(videoTask.steps.transcribe.status).toBe('done')
+  expect(videoTask.steps.master.status).toBe('skipped')
+  expect(audioTask.steps.transcribe.status).toBe('done')
+  expect(audioTask.steps.master.status).toBe('done')
+  expect(audioTask.masterPath).toBe(path.join(audioTask.dir, 'podcast_master.mp3'))
+  expect(engine.spawn).toHaveBeenCalledTimes(3)
+
+  const tasksFile = path.join(workspace, 'tasks.json')
+  const persisted = JSON.parse(fs.readFileSync(tasksFile, 'utf8')) as unknown[]
+  expect(persisted).toHaveLength(2)
+
+  workbench.confirmTask(videoTask)
+  expect(fs.existsSync(path.join(videoTask.dir, 'manifest.json'))).toBe(true)
+  expect(workbench.listTasks().map((task) => task.id)).toEqual([audioTask.id])
+  expect(JSON.parse(fs.readFileSync(tasksFile, 'utf8')) as unknown[]).toHaveLength(1)
+
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(videoTask.dir, 'manifest.json'), 'utf8')
+  ) as { task: string; status: string; source: string }
+  expect(manifest).toMatchObject({
+    task: 'inbox-video',
+    status: 'confirmed',
+    source: videoTask.sourcePath
+  })
+
+  const notesPath = path.join(workspace, 'inbox', 'notes.txt')
+  fs.writeFileSync(notesPath, 'text')
+  expect(workbench.listInbox()).toEqual([
+    expect.objectContaining({
+      name: 'notes.txt',
+      path: notesPath,
+      recognized: false,
+      hasVideo: false
+    })
+  ])
+  expect(workbench.scanInbox()).toEqual([])
+  expect(fs.existsSync(notesPath)).toBe(true)
+})
