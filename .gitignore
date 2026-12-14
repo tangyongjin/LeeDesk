@@ -1,21 +1,20 @@
+# Dependencies
 node_modules/
-dist/
+
+# Build output
 out/
+dist/
+*.tsbuildinfo
 
-app/node_modules/
-app/out/
-app/*.tsbuildinfo
-
-# 运行时数据
+# Runtime data
 data/*.db
 data/*.sqlite*
 data/leedesk.json
-workbench/tasks.json
 
-# 工作台素材与产物（大文件不入库）
+# Media workbench runtime
+workbench/tasks.json
 workbench/inbox/
 workbench/output/
 
-# 系统与构建缓存
-*.tsbuildinfo
+# macOS
 .DS_Store
