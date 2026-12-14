@@ -9,7 +9,8 @@ import { createWeChatServiceAdapter } from './publish/adapters/wechat'
 import {
   createDouyinRpaAdapter,
   createShipinhaoRpaAdapter,
-  createXiaohongshuRpaAdapter
+  createXiaohongshuRpaAdapter,
+  closeRpaLoginSessions
 } from './publish/adapters/rpa'
 
 protocol.registerSchemesAsPrivileged([
@@ -114,6 +115,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  void closeRpaLoginSessions()
   stopInboxWatcher()
   quitting = true
 })

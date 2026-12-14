@@ -1,8 +1,8 @@
-import { chromium, type Page } from 'playwright'
+import { chromium, type BrowserContext, type Page } from 'playwright'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { PublishAdapter, PublishAdapterInput, PublishAdapterResult } from '../index'
-import type { WbPlatform } from '../../../shared/types'
+import type { RpaLoginSession, WbPlatform } from '../../../shared/types'
 
 interface RpaPlatformConfig {
   entryUrl: string
@@ -32,6 +32,14 @@ const RPA_CONFIG: Record<Exclude<WbPlatform, 'fuwuhao'>, RpaPlatformConfig> = {
     descriptionSelector: '[contenteditable="true"]',
     publishSelector: 'button:has-text("发表")'
   }
+}
+
+const loginSessions = new Map<Exclude<WbPlatform, 'fuwuhao'>, BrowserContext>()
+const openingLogins = new Map<Exclude<WbPlatform, 'fuwuhao'>, Promise<LoginSession>>()
+
+interface LoginSession {
+  context: BrowserContext
+  profilePath: string
 }
 
 function getProfileDir(platform: Exclude<WbPlatform, 'fuwuhao'>): string {
@@ -98,6 +106,57 @@ async function publishWithRpa(
   } finally {
     await context.close()
   }
+}
+
+async function getOrCreateLoginSession(
+  platform: Exclude<WbPlatform, 'fuwuhao'>
+): Promise<LoginSession> {
+  const existing = loginSessions.get(platform)
+  if (existing) return { context: existing, profilePath: getProfileDir(platform) }
+
+  const opening = openingLogins.get(platform)
+  if (opening) return opening
+
+  const launch = (async (): Promise<LoginSession> => {
+    const profilePath = getProfileDir(platform)
+    fs.mkdirSync(profilePath, { recursive: true })
+    const context = await chromium.launchPersistentContext(profilePath, {
+      headless: false,
+      viewport: null,
+      args: ['--disable-blink-features=AutomationControlled']
+    })
+    loginSessions.set(platform, context)
+    context.once('close', () => {
+      if (loginSessions.get(platform) === context) loginSessions.delete(platform)
+    })
+    return { context, profilePath }
+  })()
+
+  openingLogins.set(platform, launch)
+  try {
+    return await launch
+  } finally {
+    openingLogins.delete(platform)
+  }
+}
+
+export async function openRpaLogin(platform: WbPlatform): Promise<RpaLoginSession> {
+  if (platform === 'fuwuhao') throw new Error('服务号使用官方 API，不需要浏览器登录')
+  const config = RPA_CONFIG[platform]
+  const session = await getOrCreateLoginSession(platform)
+  const page: Page = session.context.pages()[0] ?? await session.context.newPage()
+  await page.goto(config.entryUrl, { waitUntil: 'domcontentloaded' })
+  return {
+    platform,
+    profilePath: session.profilePath,
+    message: `${platform} 登录浏览器已打开；请完成人工登录后关闭浏览器或留在后台。登录助手不会上传内容或发布。`
+  }
+}
+
+export async function closeRpaLoginSessions(): Promise<void> {
+  const contexts = [...loginSessions.values()]
+  loginSessions.clear()
+  await Promise.allSettled(contexts.map((context) => context.close()))
 }
 
 export function createDouyinRpaAdapter(): PublishAdapter {

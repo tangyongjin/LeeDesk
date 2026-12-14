@@ -16,7 +16,7 @@ import type {
   GenerationAssetKind,
   GenerationRun,
   GenerationRunInput,
-  WbClip, WbCopy, WbPlatform, PublishPackage, PublishChannelInfo } from '../shared/types'
+  WbClip, WbCopy, WbPlatform, PublishPackage, PublishChannelInfo, RpaLoginSession } from '../shared/types'
 
 contextBridge.exposeInMainWorld('leedesk', {
   listTopics: () => ipcRenderer.invoke('leedesk:list-topics'),
@@ -98,6 +98,8 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbPublishChannels: (): Promise<PublishChannelInfo[]> => ipcRenderer.invoke('publish:channels'),
   wbPublishPackage: (packageId: string, platforms: WbPlatform[]): Promise<PublishPackage> =>
     ipcRenderer.invoke('publish:start', packageId, platforms),
+  wbOpenRpaLogin: (platform: WbPlatform): Promise<RpaLoginSession> =>
+    ipcRenderer.invoke('publish:rpa-login', platform),
   wbGetSettings: (): Promise<AppSettingsInfo> => ipcRenderer.invoke('app:get-settings'),
   wbUpdateSettings: (patch: { notificationsEnabled?: boolean; openAtLogin?: boolean }): Promise<AppSettingsInfo> =>
     ipcRenderer.invoke('app:update-settings', patch),

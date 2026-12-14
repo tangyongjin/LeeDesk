@@ -19,6 +19,7 @@ import type {
   GenerationRunInput,
   PublishChannelInfo,
   PublishPackage,
+  RpaLoginSession,
   AppSettingsInfo,
   WbClip,
   WbCopy,
@@ -100,6 +101,7 @@ export interface LeeDeskAPI {
   wbScanPublishPackages: () => Promise<PublishPackage[]>
   wbPublishChannels: () => Promise<PublishChannelInfo[]>
   wbPublishPackage: (packageId: string, platforms: WbPlatform[]) => Promise<PublishPackage>
+  wbOpenRpaLogin: (platform: WbPlatform) => Promise<RpaLoginSession>
   wbGetSettings: () => Promise<AppSettingsInfo>
   wbUpdateSettings: (patch: {
     notificationsEnabled?: boolean

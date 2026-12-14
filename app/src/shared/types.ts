@@ -293,6 +293,12 @@ export type WbPlatform = 'douyin' | 'xiaohongshu' | 'shipinhao' | 'fuwuhao'
 
 export type WbCopy = Record<WbPlatform, WbCopyDoc>
 
+export interface RpaLoginSession {
+  platform: WbPlatform
+  profilePath: string
+  message: string
+}
+
 export type WbTaskStatus = 'running' | 'ready' | 'confirmed' | 'failed'
 
 export interface WorkbenchTask {

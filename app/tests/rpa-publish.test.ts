@@ -59,6 +59,8 @@ function createContext() {
   const context = {
     pages: vi.fn(() => [] as unknown[]),
     newPage: vi.fn(async () => page),
+    on: vi.fn(),
+    once: vi.fn(),
     close: vi.fn()
   }
   return { page, context }
@@ -175,5 +177,57 @@ test('成片不存在时不启动浏览器', async () => {
 
   await expect(adapter.publish({ package: pkg, platform: 'douyin' }))
     .rejects.toThrow('RPA 成片文件不存在')
+  expect(launchPersistentContext).not.toHaveBeenCalled()
+})
+
+test('RPA 登录助手只打开入口且不触发发布', async () => {
+  const { openRpaLogin } = await import('../src/main/publish/adapters/rpa')
+  const platformAdapters = [
+    ['douyin', 'https://creator.douyin.com/creator-micro/content/upload'] as const,
+    ['xiaohongshu', 'https://creator.xiaohongshu.com/publish/publish'] as const,
+    ['shipinhao', 'https://channels.weixin.qq.com/platform/post/create'] as const
+  ]
+
+  for (const [platform, entryUrl] of platformAdapters) {
+    const { page, context } = createContext()
+    context.pages.mockReturnValue([page])
+    launchPersistentContext.mockResolvedValue(context)
+    const result = await openRpaLogin(platform)
+
+    expect(result.platform).toBe(platform)
+    expect(result.profilePath).toBe(path.join(workspace, 'rpa-profiles', platform))
+    expect(page.goto).toHaveBeenCalledWith(entryUrl, { waitUntil: 'domcontentloaded' })
+    expect(page.setInputFiles).not.toHaveBeenCalled()
+    expect(page.fill).not.toHaveBeenCalled()
+    expect(page.locator).not.toHaveBeenCalled()
+    expect(context.close).not.toHaveBeenCalled()
+  }
+
+  expect(launchPersistentContext).toHaveBeenCalledTimes(3)
+})
+
+test('登录助手重复打开复用会话，关闭后可重新打开', async () => {
+  const { closeRpaLoginSessions, openRpaLogin } = await import('../src/main/publish/adapters/rpa')
+  const first = createContext()
+  first.context.pages.mockReturnValue([first.page])
+  launchPersistentContext.mockResolvedValue(first.context)
+
+  await openRpaLogin('douyin')
+  await openRpaLogin('douyin')
+  expect(launchPersistentContext).toHaveBeenCalledTimes(1)
+
+  await closeRpaLoginSessions()
+  expect(first.context.close).toHaveBeenCalledTimes(1)
+
+  const second = createContext()
+  second.context.pages.mockReturnValue([second.page])
+  launchPersistentContext.mockResolvedValue(second.context)
+  await openRpaLogin('douyin')
+  expect(launchPersistentContext).toHaveBeenCalledTimes(2)
+})
+
+test('服务号不支持浏览器登录助手', async () => {
+  const { openRpaLogin } = await import('../src/main/publish/adapters/rpa')
+  await expect(openRpaLogin('fuwuhao')).rejects.toThrow('服务号使用官方 API，不需要浏览器登录')
   expect(launchPersistentContext).not.toHaveBeenCalled()
 })

@@ -852,6 +852,7 @@ export default function Workbench(): JSX.Element {
   const [analyticsImporting, setAnalyticsImporting] = useState(false)
   const [appSettings, setAppSettings] = useState<AppSettingsInfo | null>(null)
   const [settingsSaving, setSettingsSaving] = useState<'notifications' | 'login' | null>(null)
+  const [rpaOpening, setRpaOpening] = useState<WbPlatform | null>(null)
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -930,6 +931,18 @@ export default function Workbench(): JSX.Element {
       await Promise.all([reloadTasks(), reloadMaterials(), reloadWorkspace()])
     } finally {
       setScanning(false)
+    }
+  }
+
+  const openRpaLogin = async (platform: WbPlatform): Promise<void> => {
+    setRpaOpening(platform)
+    try {
+      await api.wbOpenRpaLogin(platform)
+      await reloadPublishChannels()
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error))
+    } finally {
+      setRpaOpening(null)
     }
   }
 
@@ -1118,11 +1131,20 @@ export default function Workbench(): JSX.Element {
                           ? <span className="wb-status wb-status-succeeded">凭据已配置</span>
                           : <span className="wb-status wb-status-failed">凭据未配置</span>
                       })()}
+                      {platform.key !== 'fuwuhao' && (
+                        <button
+                          type="button"
+                          disabled={rpaOpening === platform.key}
+                          onClick={() => void openRpaLogin(platform.key)}
+                        >
+                          {rpaOpening === platform.key ? '打开中…' : '打开登录'}
+                        </button>
+                      )}
                     </article>
                   ))}
                 </div>
                 <div className="wb-hint">
-                  确认闸门保持不变；真实服务号 API 与 RPA 适配器未注册前，发起发布只会标记失败，不会外部发送。
+                  确认闸门保持不变；「打开登录」只打开创作平台，「发起发布」会执行真实发布。
                 </div>
               </section>
 
