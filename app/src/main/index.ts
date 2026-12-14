@@ -15,6 +15,14 @@ import {
   closeRpaLoginSessions
 } from './publish/adapters/rpa'
 
+// LeeDesk 的运行数据、平台配置和登录态统一落在项目根目录 workbench/。
+// 必须在任何模块第一次解析工作区前设置；显式设置 WB_ROOT 的测试环境不会被覆盖。
+if (!process.env['WB_ROOT']) {
+  process.env['WB_ROOT'] = app.isPackaged
+    ? path.join(app.getPath('userData'), 'workbench')
+    : path.resolve(app.getAppPath(), '..')
+}
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'asset',
