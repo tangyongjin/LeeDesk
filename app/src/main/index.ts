@@ -20,7 +20,7 @@ import {
 if (!process.env['WB_ROOT']) {
   process.env['WB_ROOT'] = app.isPackaged
     ? path.join(app.getPath('userData'), 'workbench')
-    : path.resolve(app.getAppPath(), '..')
+    : path.join(path.resolve(app.getAppPath(), '..'), 'workbench')
 }
 
 protocol.registerSchemesAsPrivileged([

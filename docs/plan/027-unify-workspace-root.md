@@ -1,7 +1,7 @@
 # 027 · 统一本地工作区根目录
 
 - 日期：2026-12-14
-- 状态：进行中
+- 状态：已完成
 - 来源：真实环境验收时发现 RPA 登录态被写入 `app/workbench/rpa-profiles/`，与文档约定的项目根目录 `workbench/` 不一致。
 - 目标：让应用在开发、打包和测试场景下统一解析同一个业务工作区，避免登录态、配置和业务数据分裂。
 - 范围：应用启动入口的默认工作区解析和真实登录态迁移；不改平台适配器协议，不访问平台页面，不提交运行数据。
@@ -10,7 +10,11 @@
 1. `workbench`、发布和设置模块已按项目根目录解析。
 2. RPA、评论浏览器适配器、表现数据浏览器适配器、生成增强等模块在没有 `WB_ROOT` 时会回退到 `process.cwd()`。
 3. 通过 `cd app && npm run dev` 启动时，`process.cwd()` 是 `app/`，导致运行数据落在 `app/workbench/`。
-4. 用户刚刚完成的三平台登录态实际保存在 `app/workbench/rpa-profiles/`。
+4. 真实环境确认最新登录态保存在项目根目录误建的 `rpa-profiles/`；`workbench/rpa-profiles/` 也有早期登录态。
+
+## 已验证结果
+- 抖音最新登录态可打开 `https://creator.douyin.com/creator-micro/data-center/operation` 并看到数据中心数据。
+- 三平台最新 profile 已用 `ditto` 同步到 `workbench/rpa-profiles/<platform>`。
 
 ## 实施方案
 1. 在 Electron 主进程入口初始化默认 `WB_ROOT`：
