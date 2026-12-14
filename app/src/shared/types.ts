@@ -118,6 +118,105 @@ export interface LinkMetadata {
 }
 
 // ===== 视频播客工作台 =====
+export interface AnalyticsMetrics {
+  views: number
+  likes: number
+  comments: number
+  shares: number
+  saves: number
+  clicks: number
+  conversions: number
+  revenue: number
+}
+
+export type AnalyticsSource = 'manual_import' | 'platform_api' | 'browser_rpa'
+
+export interface AnalyticsRecord {
+  id: string
+  platform: WbPlatform
+  packageId?: string
+  taskId?: string
+  contentTitle: string
+  contentUrl?: string
+  publishedAt: string
+  capturedAt: string
+  source: AnalyticsSource
+  metrics: AnalyticsMetrics
+}
+
+export type AnalyticsCommentStatus = 'pending' | 'suggested' | 'confirmed' | 'sent' | 'skipped'
+
+export interface AnalyticsComment {
+  id: string
+  platform: WbPlatform
+  packageId?: string
+  contentId?: string
+  author: string
+  text: string
+  replySuggestion?: string
+  status: AnalyticsCommentStatus
+  confirmedReply?: string
+  confirmedAt?: string
+  sentAt?: string
+  createdAt: string
+}
+
+export interface AnalyticsAccountStatus {
+  platform: WbPlatform
+  accountName: string
+  loginValid: boolean
+  loginCheckedAt: string
+  publishQuotaUsed: number
+  publishQuotaLimit: number
+  qualificationName?: string
+  qualificationExpiresAt?: string
+  message?: string
+  updatedAt: string
+}
+
+export interface AnalyticsSnapshot {
+  metrics?: AnalyticsRecord[]
+  comments?: AnalyticsComment[]
+  accounts?: AnalyticsAccountStatus[]
+}
+
+export interface AnalyticsSummary {
+  metrics: AnalyticsMetrics
+  posts: number
+  byPlatform: Record<WbPlatform, AnalyticsMetrics & { posts: number }>
+  comments: {
+    total: number
+    pending: number
+    suggested: number
+    confirmed: number
+    sent: number
+  }
+  accounts: {
+    total: number
+    loginInvalid: number
+    quotaExhausted: number
+    qualificationExpiring: number
+  }
+}
+
+export interface AnalyticsWorkspaceInfo {
+  workspace: string
+  metricsFile: string
+  commentsFile: string
+  accountsFile: string
+  records: number
+  comments: number
+  accounts: number
+}
+
+export interface AnalyticsOverview {
+  info: AnalyticsWorkspaceInfo
+  records: AnalyticsRecord[]
+  comments: AnalyticsComment[]
+  accounts: AnalyticsAccountStatus[]
+  summary: AnalyticsSummary
+}
+
 export type GenerationAssetKind = 'digital_human' | 'broll' | 'presenter'
 
 export type GenerationMode = 'digital_human' | 'broll' | 'presenter'

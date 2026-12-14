@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { dialog, ipcMain, shell } from 'electron'
 import {
   addLink,
@@ -33,6 +34,13 @@ import {
   listGenerationRuns
 } from '../generation'
 import {
+  confirmCommentReply,
+  getAnalyticsOverview,
+  importAnalyticsSnapshot,
+  skipComment,
+  suggestCommentReply
+} from '../analytics'
+import {
   confirmTask,
   createTask,
   genDrafts,
@@ -55,7 +63,7 @@ import {
   publishPackage,
   scanPublishPackages
 } from '../publish'
-import type { GenerationAssetKind, WbClip, WbCopy, WbPlatform } from '../../shared/types'
+import type { AnalyticsSnapshot, GenerationAssetKind, WbClip, WbCopy, WbPlatform } from '../../shared/types'
 
 export function registerIpc(): void {
   ipcMain.handle('leedesk:list-topics', () => listTopics())
@@ -193,6 +201,24 @@ export function registerIpc(): void {
     shell.openPath(dirPath)
     return true
   })
+
+  // ===== 数据运营 =====
+  ipcMain.handle('analytics:overview', () => getAnalyticsOverview())
+  ipcMain.handle('analytics:import-snapshot', async () => {
+    const result = await dialog.showOpenDialog({
+      title: '导入平台数据快照',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const raw = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf-8')) as AnalyticsSnapshot
+    return importAnalyticsSnapshot(raw)
+  })
+  ipcMain.handle('analytics:suggest-reply', (_event, commentId: string, reply: string) =>
+    suggestCommentReply(commentId, reply))
+  ipcMain.handle('analytics:confirm-reply', (_event, commentId: string, reply?: string) =>
+    confirmCommentReply(commentId, reply))
+  ipcMain.handle('analytics:skip-comment', (_event, commentId: string) => skipComment(commentId))
 
   // ===== 生成增强 =====
   ipcMain.handle('generation:list-assets', () => listGenerationAssets())

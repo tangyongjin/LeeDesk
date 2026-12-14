@@ -8,3 +8,17 @@
 .wb-generation-list h4 { margin: 0; }
 .wb-generation-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--wb-border); }
 .wb-generation-item small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }
+
+.wb-metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.wb-metric { border: 1px solid var(--wb-border); border-radius: 10px; padding: 12px; background: var(--wb-panel); }
+.wb-metric small { display: block; color: var(--wb-muted); }
+.wb-metric strong { font-size: 18px; }
+.wb-comment-list { display: grid; gap: 12px; margin-bottom: 10px; }
+.wb-comment { border: 1px solid var(--wb-border); border-radius: 10px; padding: 12px; display: grid; gap: 8px; background: var(--wb-panel); }
+.wb-comment header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wb-comment p { margin: 0; color: var(--wb-muted); }
+.wb-comment textarea { resize: vertical; }
+.wb-comment small { color: var(--wb-muted); }
+.wb-account-list { display: grid; gap: 10px; }
+.wb-account { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--wb-border); border-radius: 10px; padding: 12px; background: var(--wb-panel); }
+.wb-account small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }

@@ -9,6 +9,8 @@ import type {
   UpdateTopicInput
 } from '../shared/types'
 import type {
+  AnalyticsComment,
+  AnalyticsOverview,
   GenerationAsset,
   GenerationAssetKind,
   GenerationRun,
@@ -63,6 +65,15 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbConfirm: (taskId: string) => ipcRenderer.invoke('wb:confirm', taskId),
   wbReadTranscript: (taskId: string) => ipcRenderer.invoke('wb:read-transcript', taskId),
   wbReveal: (dirPath: string) => ipcRenderer.invoke('wb:reveal', dirPath),
+  wbAnalyticsOverview: (): Promise<AnalyticsOverview> => ipcRenderer.invoke('analytics:overview'),
+  wbImportAnalyticsSnapshot: (): Promise<AnalyticsOverview | null> =>
+    ipcRenderer.invoke('analytics:import-snapshot'),
+  wbSuggestCommentReply: (commentId: string, reply: string): Promise<AnalyticsComment> =>
+    ipcRenderer.invoke('analytics:suggest-reply', commentId, reply),
+  wbConfirmCommentReply: (commentId: string, reply?: string): Promise<AnalyticsComment> =>
+    ipcRenderer.invoke('analytics:confirm-reply', commentId, reply),
+  wbSkipComment: (commentId: string): Promise<AnalyticsComment> =>
+    ipcRenderer.invoke('analytics:skip-comment', commentId),
   wbListGenerationAssets: (): Promise<GenerationAsset[]> => ipcRenderer.invoke('generation:list-assets'),
   wbListGenerationRuns: (): Promise<GenerationRun[]> => ipcRenderer.invoke('generation:list-runs'),
   wbGenerationInfo: (): Promise<{ workspace: string; assets: number; runs: number }> =>

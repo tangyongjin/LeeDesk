@@ -7,8 +7,19 @@
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 - 核心文件流程已接入 Vitest，`cd app && npm test` 可自动回归，不启动完整 Electron UI。
-- 二期发布基础架构、服务号官方 API、三平台 RPA 与生成增强基础已落地；数据运营尚未接入。
+- 二期发布基础架构、服务号官方 API、三平台 RPA、生成增强基础与数据运营基础已落地。
 ## 已完成
+### 018 平台数据运营基础（2026-12-14）
+- 新增业务数据层：`workbench/analytics/metrics.json`、`comments.json`、`accounts.json`
+- 支持四平台指标聚合、平台分项与内容条数统计
+- 支持导入 `{ metrics, comments, accounts }` JSON 快照，相同 ID 幂等合并
+- 支持评论只读聚合、回复建议、人工确认与跳过；应用不自动外发评论
+- 支持账号登录态、发布额度、资质 30 天到期提醒
+- 工作台启用「数据 / 运营」导航，展示指标、评论与账号状态
+- FR-13 业务数据只落在 `workbench/analytics/`，不写入运行日志或任务视图
+- 自动测试覆盖快照导入、聚合、幂等合并、人工确认闸门、账号提醒、损坏备份恢复
+- `npm test`、`npm run typecheck` 与 `npm run build` 通过
+- 注意：当前使用 JSON 快照导入，不是实时平台采集适配器；评论回复尚无平台发送适配器
 ### 017 生成增强能力基础（2026-12-14）
 - 新增本地生成素材登记：`workbench/generation/registry.json`
 - 支持数字人形象、本地 / AI B-roll、真人出镜素材三类登记

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type {
+  AnalyticsComment,
+  AnalyticsMetrics,
+  AnalyticsOverview,
   GenerationAsset,
   GenerationAssetKind,
   GenerationMode,
@@ -677,7 +680,140 @@ function PublishPackageCard(props: {
   )
 }
 
-type WorkbenchView = 'tasks' | 'materials' | 'outputs' | 'publish' | 'settings'
+
+function formatMetric(value: number): string {
+  return value.toLocaleString('zh-CN')
+}
+
+function AnalyticsCommentRow(props: {
+  comment: AnalyticsComment
+  onChanged: () => void
+  onError: (message: string) => void
+}): JSX.Element {
+  const { comment, onChanged, onError } = props
+  const [reply, setReply] = useState(comment.confirmedReply ?? comment.replySuggestion ?? '')
+  const [busy, setBusy] = useState(false)
+  const statusLabel: Record<string, string> = {
+    pending: '待建议', suggested: '建议待确认', confirmed: '已人工确认',
+    sent: '已发送', skipped: '已跳过'
+  }
+
+  const run = async (action: () => Promise<unknown>): Promise<void> => {
+    setBusy(true)
+    try {
+      await action()
+      onChanged()
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <article className="wb-comment">
+      <header>
+        <strong>{comment.author}</strong>
+        <span className={`wb-status wb-status-${comment.status === 'confirmed' ? 'succeeded' : comment.status === 'sent' ? 'succeeded' : comment.status === 'skipped' ? 'pending' : 'pending'}`}>
+          {statusLabel[comment.status] ?? comment.status}
+        </span>
+      </header>
+      <p>{comment.text}</p>
+      <textarea value={reply} rows={2} onChange={(e) => setReply(e.target.value)} placeholder="回复建议（不自动发送）" />
+      <div className="wb-file-actions">
+        <button type="button" disabled={busy} onClick={() => void run(() => window.leedesk.wbSuggestCommentReply(comment.id, reply))}>保存建议</button>
+        <button type="button" disabled={busy || !reply.trim()} onClick={() => void run(() => window.leedesk.wbConfirmCommentReply(comment.id, reply))}>人工确认</button>
+        <button type="button" disabled={busy} onClick={() => void run(() => window.leedesk.wbSkipComment(comment.id))}>跳过</button>
+      </div>
+      {comment.confirmedAt && <small>人工确认时间：{formatTime(comment.confirmedAt)}</small>}
+    </article>
+  )
+}
+
+function AnalyticsPage(props: {
+  overview: AnalyticsOverview
+  onChanged: () => void
+  onError: (message: string) => void
+}): JSX.Element {
+  const { overview, onChanged, onError } = props
+  const metricLabels: Array<[keyof AnalyticsMetrics, string]> = [
+    ['views', '播放'], ['likes', '点赞'], ['comments', '评论'], ['shares', '分享'],
+    ['saves', '收藏'], ['clicks', '点击'], ['conversions', '转化'], ['revenue', '收益']
+  ]
+  const platformKeys: WbPlatform[] = ['douyin', 'xiaohongshu', 'shipinhao', 'fuwuhao']
+  const platformLabels: Record<string, string> = {
+    douyin: '抖音', xiaohongshu: '小红书', shipinhao: '视频号', fuwuhao: '服务号'
+  }
+
+  return (
+    <>
+      <section className="wb-panel">
+        <div className="wb-section-head">
+          <h2>平台表现汇总</h2>
+          <span>{overview.summary.posts} 条内容</span>
+        </div>
+        <div className="wb-metric-grid">
+          {metricLabels.map(([key, label]) => (
+            <div key={key} className="wb-metric">
+              <small>{label}</small>
+              <strong>{formatMetric(overview.summary.metrics[key])}</strong>
+            </div>
+          ))}
+        </div>
+        <div className="wb-platform-grid">
+          {platformKeys.map((platform) => (
+            <div key={platform} className="wb-platform-state">
+              <span>{platformLabels[platform]}</span>
+              <small>{formatMetric(overview.summary.byPlatform[platform].views)} 播放 · {overview.summary.byPlatform[platform].posts} 条</small>
+              <small>{formatMetric(overview.summary.byPlatform[platform].likes)} 赞 · {formatMetric(overview.summary.byPlatform[platform].comments)} 评</small>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="wb-panel">
+        <div className="wb-section-head">
+          <h2>评论聚合</h2>
+          <span>{overview.summary.comments.total} 条 · {overview.summary.comments.confirmed} 条已确认</span>
+        </div>
+        {overview.comments.length === 0 && <div className="wb-empty">还没有评论数据。</div>}
+        <div className="wb-comment-list">
+          {overview.comments.map((comment) => (
+            <AnalyticsCommentRow key={comment.id} comment={comment} onChanged={onChanged} onError={onError} />
+          ))}
+        </div>
+        <small className="wb-hint">评论只读聚合；回复必须人工确认。当前版本不会自动外发。</small>
+      </section>
+
+      <section className="wb-panel">
+        <div className="wb-section-head">
+          <h2>账号状态</h2>
+          <span>{overview.summary.accounts.total} 个账号</span>
+        </div>
+        {overview.accounts.length === 0 && <div className="wb-empty">还没有账号状态数据。</div>}
+        <div className="wb-account-list">
+          {overview.accounts.map((account) => (
+            <article key={`${account.platform}-${account.accountName}`} className="wb-account">
+              <div>
+                <strong>{platformLabels[account.platform]} · {account.accountName}</strong>
+                <small>登录态：{account.loginValid ? '有效' : '失效'} · 额度：{account.publishQuotaUsed}/{account.publishQuotaLimit}</small>
+                {account.qualificationExpiresAt && (
+                  <small>资质：{account.qualificationName} · 到期 {formatTime(account.qualificationExpiresAt)}</small>
+                )}
+                {account.message && <small>{account.message}</small>}
+              </div>
+              <span className={`wb-status ${account.loginValid ? 'wb-status-succeeded' : 'wb-status-failed'}`}>
+                {account.loginValid ? '可发布' : '需处理'}
+              </span>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  )
+}
+
+type WorkbenchView = 'tasks' | 'materials' | 'outputs' | 'publish' | 'settings' | 'data'
 
 const wbNavItems: Array<{ key: WorkbenchView | 'data'; label: string; disabled?: boolean }> = [
   { key: 'tasks', label: '任务' },
@@ -685,7 +821,7 @@ const wbNavItems: Array<{ key: WorkbenchView | 'data'; label: string; disabled?:
   { key: 'outputs', label: '产物' },
   { key: 'publish', label: '发布' },
   { key: 'settings', label: '设置' },
-  { key: 'data', label: '数据 / 运营（二期）', disabled: true }
+  { key: 'data', label: '数据 / 运营' }
 ]
 
 function formatSize(size: number): string {
@@ -711,6 +847,8 @@ export default function Workbench(): JSX.Element {
   const [publishPackages, setPublishPackages] = useState<PublishPackage[]>([])
   const [publishScanning, setPublishScanning] = useState(false)
   const [publishChannels, setPublishChannels] = useState<PublishChannelInfo[]>([])
+  const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null)
+  const [analyticsImporting, setAnalyticsImporting] = useState(false)
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -732,6 +870,10 @@ export default function Workbench(): JSX.Element {
     setPublishPackages(await api.wbListPublishPackages())
   }, [api])
 
+  const reloadAnalytics = useCallback(async () => {
+    setAnalytics(await api.wbAnalyticsOverview())
+  }, [api])
+
   const reloadPublishChannels = useCallback(async () => {
     setPublishChannels(await api.wbPublishChannels())
   }, [api])
@@ -749,7 +891,8 @@ export default function Workbench(): JSX.Element {
       void reloadPublishPackages()
       void reloadPublishChannels()
     }
-  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels])
+    if (view === 'data') void reloadAnalytics()
+  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels, reloadAnalytics])
 
   const create = async (): Promise<void> => {
     setCreating(true)
@@ -808,6 +951,23 @@ export default function Workbench(): JSX.Element {
             </button>
           </div>
         )}
+        {view === 'data' && (
+          <div className="wb-toolbar">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={analyticsImporting}
+              onClick={() => {
+                setAnalyticsImporting(true)
+                void api.wbImportAnalyticsSnapshot().then((result: AnalyticsOverview | null) => {
+                  if (result) setAnalytics(result)
+                }).finally(() => setAnalyticsImporting(false))
+              }}
+            >
+              {analyticsImporting ? '导入中…' : '导入数据快照'}
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="wb-shell">
@@ -817,8 +977,7 @@ export default function Workbench(): JSX.Element {
               key={item.key}
               type="button"
               className={view === item.key ? 'active' : ''}
-              disabled={item.disabled}
-              onClick={() => item.key !== 'data' && setView(item.key)}
+              onClick={() => setView(item.key)}
             >
               {item.label}
             </button>
@@ -967,6 +1126,14 @@ export default function Workbench(): JSX.Element {
                 </div>
               </section>
             </>
+          )}
+
+          {view === 'data' && analytics && (
+            <AnalyticsPage
+              overview={analytics}
+              onChanged={() => void reloadAnalytics()}
+              onError={(message) => window.alert(message)}
+            />
           )}
 
           {view === 'settings' && (

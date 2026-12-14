@@ -11,6 +11,8 @@ import type {
   UpdateContentInput,
   UpdateIdeaInput,
   UpdateTopicInput,
+  AnalyticsComment,
+  AnalyticsOverview,
   GenerationAsset,
   GenerationAssetKind,
   GenerationRun,
@@ -74,6 +76,11 @@ export interface LeeDeskAPI {
   wbConfirm: (taskId: string) => Promise<boolean>
   wbReadTranscript: (taskId: string) => Promise<string>
   wbReveal: (dirPath: string) => Promise<boolean>
+  wbAnalyticsOverview: () => Promise<AnalyticsOverview>
+  wbImportAnalyticsSnapshot: () => Promise<AnalyticsOverview | null>
+  wbSuggestCommentReply: (commentId: string, reply: string) => Promise<AnalyticsComment>
+  wbConfirmCommentReply: (commentId: string, reply?: string) => Promise<AnalyticsComment>
+  wbSkipComment: (commentId: string) => Promise<AnalyticsComment>
   wbListGenerationAssets: () => Promise<GenerationAsset[]>
   wbListGenerationRuns: () => Promise<GenerationRun[]>
   wbGenerationInfo: () => Promise<{ workspace: string; assets: number; runs: number }>
