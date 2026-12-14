@@ -19,7 +19,8 @@
 
 - [ ] 使用 Node v22：`cd app && source ~/.nvm/nvm.sh && nvm use`。
 - [ ] 安装依赖：`cd app && npm install`。
-- [ ] 自动回归：`cd app && npm test`，预期当前 15 个测试文件、77 条用例通过。
+- [ ] 自动回归：`cd app && npm test`，预期当前 16 个测试文件、79 条用例通过。
+- [ ] 本地就绪检查：`cd app && npm run check:environment`；服务号凭据未填写时预期提示阻塞，且不输出凭据值。
 - [ ] 类型检查：`cd app && npm run typecheck`。
 - [ ] 构建：`cd app && npm run build`。
 

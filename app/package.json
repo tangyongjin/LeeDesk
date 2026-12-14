@@ -9,7 +9,8 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check:environment": "node --experimental-strip-types scripts/check-environment.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
