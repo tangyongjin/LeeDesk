@@ -76,6 +76,8 @@ function App(): JSX.Element {
   const [importingDropped, setImportingDropped] = useState(false)
   const [importingClipboard, setImportingClipboard] = useState(false)
   const [missingAssetIds, setMissingAssetIds] = useState<Set<string>>(new Set())
+  const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  const [tagDrafts, setTagDrafts] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const dragDepth = useRef(0)
 
@@ -145,9 +147,23 @@ function App(): JSX.Element {
 
   const filteredAssets = useMemo(() => {
     if (!detail) return []
-    if (assetFilter === 'all') return detail.assets
-    return detail.assets.filter((asset) => asset.kind === assetFilter)
-  }, [detail, assetFilter])
+    return detail.assets.filter((asset) => {
+      const kindMatch = assetFilter === 'all' || asset.kind === assetFilter
+      const tagMatch = selectedTag === null || asset.tags.includes(selectedTag)
+      return kindMatch && tagMatch
+    })
+  }, [detail, assetFilter, selectedTag])
+
+  const topicTags = useMemo(() => {
+    if (!detail) return []
+    const counts = new Map<string, number>()
+    for (const asset of detail.assets) {
+      for (const tag of asset.tags) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1)
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [detail])
 
   async function refreshMissingAssets(topicId: string): Promise<void> {
     setMissingAssetIds(new Set(await api.getMissingAssetIds(topicId)))
@@ -331,6 +347,32 @@ function App(): JSX.Element {
     } catch (error) {
       window.alert(`修复素材失败：${error instanceof Error ? error.message : String(error)}`)
     }
+  }
+
+  async function handleAssetTagsChange(asset: TopicAsset, tags: string[]): Promise<void> {
+    try {
+      const updated = await api.updateAsset(asset.id, { tags })
+      patchDetailAsset(updated)
+    } catch (error) {
+      window.alert(`保存标签失败：${error instanceof Error ? error.message : String(error)}`)
+      await loadDetail(asset.topicId)
+    }
+  }
+
+  function handleAddAssetTag(asset: TopicAsset): Promise<void> {
+    const rawTag = tagDrafts[asset.id]?.trim() ?? ''
+    if (!rawTag) return Promise.resolve()
+    const tag = rawTag.slice(0, 24)
+    setTagDrafts((current) => ({ ...current, [asset.id]: '' }))
+    if (asset.tags.includes(tag)) return Promise.resolve()
+    return handleAssetTagsChange(asset, [...asset.tags, tag].slice(0, 12))
+  }
+
+  function handleRemoveAssetTag(asset: TopicAsset, tag: string): Promise<void> {
+    return handleAssetTagsChange(
+      asset,
+      asset.tags.filter((item) => item !== tag)
+    )
   }
 
   async function handleDeleteAsset(asset: TopicAsset): Promise<void> {
@@ -730,6 +772,29 @@ function App(): JSX.Element {
               ))}
             </div>
 
+            {topicTags.length > 0 && (
+              <div className="filter-group tag-filter">
+                <button
+                  className={selectedTag === null ? 'active' : ''}
+                  type="button"
+                  onClick={() => setSelectedTag(null)}
+                >
+                  全部标签
+                </button>
+                {topicTags.map(([tag, count]) => (
+                  <button
+                    key={tag}
+                    className={selectedTag === tag ? 'active' : ''}
+                    type="button"
+                    onClick={() => setSelectedTag((current) => (current === tag ? null : tag))}
+                  >
+                    {tag}
+                    <span>{count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {!filteredAssets.length && (
               <div className="empty-assets">
                 <p>暂无素材</p>
@@ -811,6 +876,60 @@ function App(): JSX.Element {
                         <p className="asset-path" title={asset.path}>{asset.path}</p>
                       </>
                     )}
+
+                    <div className="asset-tags">
+                      {asset.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className={`asset-label-chip${selectedTag === tag ? ' active' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            title={selectedTag === tag ? '取消标签筛选' : '按标签筛选'}
+                            onClick={() => setSelectedTag((current) => (current === tag ? null : tag))}
+                          >
+                            {tag}
+                          </button>
+                          <button
+                            type="button"
+                            title="从素材移除标签"
+                            onClick={() => void handleRemoveAssetTag(asset, tag)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="tag-editor">
+                      <input
+                        list={`asset-tags-${asset.id}`}
+                        value={tagDrafts[asset.id] ?? ''}
+                        placeholder="添加标签，如：竞品 / 播客灵感"
+                        onChange={(event) => {
+                          const value = event.target.value
+                          setTagDrafts((current) => ({ ...current, [asset.id]: value }))
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            void handleAddAssetTag(asset)
+                          }
+                        }}
+                      />
+                      <datalist id={`asset-tags-${asset.id}`}>
+                        {topicTags.map(([tag]) => (
+                          <option key={tag} value={tag} />
+                        ))}
+                      </datalist>
+                      <button
+                        type="button"
+                        disabled={(tagDrafts[asset.id] ?? '').trim() === ''}
+                        onClick={() => void handleAddAssetTag(asset)}
+                      >
+                        添加
+                      </button>
+                    </div>
 
                     <textarea
                       value={asset.note}

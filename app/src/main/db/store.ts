@@ -73,7 +73,10 @@ function readState(filePath: string): StoreState {
     const parsed = JSON.parse(raw) as Partial<StoreState>
     return {
       topics: parsed.topics ?? [],
-      assets: parsed.assets ?? [],
+      assets: (parsed.assets ?? []).map((asset) => ({
+        ...asset,
+        tags: normalizeTags(asset.tags)
+      })),
       ideas: parsed.ideas ?? [],
       outputs: (parsed.outputs ?? []).map((output) => ({
         ...output,
@@ -87,6 +90,17 @@ function readState(filePath: string): StoreState {
 
 function getAssetKind(filePath: string): AssetKind {
   return extensionKinds[path.extname(filePath).toLowerCase()] ?? 'other'
+}
+
+function normalizeTags(tags?: string[]): string[] {
+  const normalized = new Set<string>()
+  for (const rawTag of tags ?? []) {
+    const tag = rawTag.trim().slice(0, 24)
+    if (!tag) continue
+    normalized.add(tag)
+    if (normalized.size >= 12) break
+  }
+  return [...normalized]
 }
 
 const storePath = getStorePath()
@@ -218,6 +232,7 @@ export function importPaths(topicId: string, paths: string[]): TopicAsset[] {
         kind: getAssetKind(filePath),
         size: stat.size,
         note: '',
+        tags: [],
         createdAt: now,
         updatedAt: now
       }
@@ -347,6 +362,7 @@ export async function addLink(topicId: string, inputUrl: string): Promise<TopicA
     url: metadata.url,
     summary: metadata.summary,
     metadataStatus: metadata.metadataStatus,
+    tags: [],
     createdAt: now,
     updatedAt: now
   }

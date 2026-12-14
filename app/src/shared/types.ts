@@ -37,6 +37,7 @@ export interface TopicAsset {
   url?: string
   summary?: string
   metadataStatus?: LinkMetadataStatus
+  tags: string[]
   createdAt: string
   updatedAt: string
 }
@@ -88,6 +89,7 @@ export interface UpdateAssetInput {
   title?: string
   summary?: string
   metadataStatus?: LinkMetadataStatus
+  tags?: string[]
 }
 
 export interface CreateIdeaInput {
