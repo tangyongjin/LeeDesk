@@ -37,12 +37,16 @@ function createContext() {
   const page = {
     goto: vi.fn(),
     waitForSelector: vi.fn(),
+    waitForFunction: vi.fn(),
     textContent: vi.fn(),
-    evaluate: vi.fn()
+    evaluate: vi.fn(),
+    click: vi.fn(),
+    frames: vi.fn(() => [] as unknown[])
   }
   const context = {
     pages: vi.fn(() => [] as unknown[]),
     newPage: vi.fn(async () => page),
+    frames: vi.fn(() => [] as unknown[]),
     once: vi.fn(),
     close: vi.fn()
   }
@@ -82,6 +86,18 @@ function writeXiaohongshuManageConfig(): void {
       contentUrlTemplate: 'https://creator.xiaohongshu.com/new/note-manager',
       successSelector: '.note-card__row--stats',
       mode: 'xiaohongshu-manage'
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'analytics-rpa.json'), JSON.stringify(config))
+}
+
+function writeShipinhaoManageConfig(): void {
+  const config = {
+    shipinhao: {
+      contentUrlTemplate: 'https://channels.weixin.qq.com/platform',
+      successSelector: 'a.finder-ui-desktop-menu__sub__link',
+      mode: 'shipinhao-manage'
     }
   }
   fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
@@ -271,6 +287,84 @@ test('小红书笔记管理页找不到笔记时不更新业务数据', async ()
 
   await expect(collectBrowserAnalyticsRecord('record-1'))
     .rejects.toThrow('xiaohongshu 浏览器表现数据采集失败：找不到小红书笔记：note-1')
+  const overview = getAnalyticsOverview()
+  expect(overview.records[0].source).toBe('manual_import')
+  expect(overview.records[0].metrics.views).toBe(1)
+})
+
+test('视频号内容管理页按外部作品 ID 读取真实指标', async () => {
+  writeShipinhaoManageConfig()
+  const { page, context } = createContext()
+  page.waitForSelector.mockResolvedValue(null)
+  page.click.mockResolvedValue(undefined)
+  const frame = {
+    name: vi.fn(() => 'postCard'),
+    waitForSelector: vi.fn(),
+    waitForFunction: vi.fn(),
+    evaluate: vi.fn().mockResolvedValue({
+      readCount: '247',
+      likeCount: '0',
+      commentCount: '0',
+      forwardCount: '1',
+      favCount: '0'
+    })
+  }
+  let menuOpened = false
+  page.frames.mockImplementation(() => (menuOpened ? [frame] : []))
+  page.click.mockImplementation(async () => {
+    menuOpened = true
+  })
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne((data) => {
+    data.platform = 'shipinhao'
+    data.externalContentId = 'post-1'
+    return data
+  })
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  const overview = await collectBrowserAnalyticsRecord('record-1')
+
+  expect(page.goto).toHaveBeenCalledWith('https://channels.weixin.qq.com/platform', {
+    waitUntil: 'domcontentloaded'
+  })
+  expect(page.click).toHaveBeenCalledWith(
+    'a.finder-ui-desktop-menu__sub__link:has-text("内容管理")',
+    expect.anything()
+  )
+  expect(frame.waitForSelector).toHaveBeenCalledWith('.post-feed-item', expect.anything())
+  expect(frame.evaluate).toHaveBeenCalledWith(expect.any(Function), 'post-1')
+  const updated = overview.records[0]
+  expect(updated.source).toBe('browser_rpa')
+  expect(updated.metrics.views).toBe(247)
+  expect(updated.metrics.likes).toBe(0)
+  expect(updated.metrics.comments).toBe(0)
+  expect(updated.metrics.shares).toBe(1)
+  expect(updated.metrics.saves).toBe(0)
+  expect(updated.metrics.clicks).toBe(6)
+})
+
+test('视频号内容管理页找不到作品时不更新业务数据', async () => {
+  writeShipinhaoManageConfig()
+  const { page, context } = createContext()
+  page.waitForSelector.mockResolvedValue(null)
+  page.click.mockResolvedValue(undefined)
+  const frame = {
+    name: vi.fn(() => 'postCard'),
+    waitForSelector: vi.fn(),
+    waitForFunction: vi.fn(),
+    evaluate: vi.fn().mockResolvedValue(null)
+  }
+  page.frames.mockReturnValue([frame])
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne((data) => {
+    data.platform = 'shipinhao'
+    data.externalContentId = 'post-1'
+    return data
+  })
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  await expect(collectBrowserAnalyticsRecord('record-1'))
+    .rejects.toThrow('shipinhao 浏览器表现数据采集失败：找不到视频号作品：post-1')
   const overview = getAnalyticsOverview()
   expect(overview.records[0].source).toBe('manual_import')
   expect(overview.records[0].metrics.views).toBe(1)

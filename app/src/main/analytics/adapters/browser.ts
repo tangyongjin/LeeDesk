@@ -10,7 +10,7 @@ export type BrowserAnalyticsMetric = keyof AnalyticsMetrics
 export interface BrowserAnalyticsPlatformConfig {
   contentUrlTemplate: string
   successSelector: string
-  mode?: 'douyin-manage' | 'xiaohongshu-manage'
+  mode?: 'douyin-manage' | 'xiaohongshu-manage' | 'shipinhao-manage'
   selectors?: Partial<Record<BrowserAnalyticsMetric, string>>
 }
 
@@ -44,6 +44,29 @@ interface XiaohongshuStatNode {
 interface XiaohongshuCardNode {
   getAttribute(name: string): string | null
   querySelectorAll(selector: string): Iterable<XiaohongshuStatNode>
+}
+
+interface ShipinhaoWorkStatistics {
+  readCount: string
+  likeCount: string
+  commentCount: string
+  forwardCount: string
+  favCount: string
+}
+
+interface ShipinhaoVueNode {
+  __vue__?: {
+    $props?: {
+      post?: {
+        objectId?: unknown
+        readCount?: unknown
+        likeCount?: unknown
+        commentCount?: unknown
+        forwardCount?: unknown
+        favCount?: unknown
+      }
+    }
+  }
 }
 
 type BrowserAnalyticsConfig = Partial<Record<BrowserAnalyticsPlatform, BrowserAnalyticsPlatformConfig>>
@@ -86,7 +109,7 @@ export function readBrowserAnalyticsConfig(
   if (!config.successSelector?.trim()) {
     throw new Error(`浏览器表现数据配置缺少 ${platform}.successSelector`)
   }
-  const mode = config.mode === 'douyin-manage' || config.mode === 'xiaohongshu-manage'
+  const mode = config.mode === 'douyin-manage' || config.mode === 'xiaohongshu-manage' || config.mode === 'shipinhao-manage'
     ? config.mode
     : undefined
   if (config.mode && !mode) {
@@ -254,6 +277,87 @@ async function collectXiaohongshuManageMetrics(
   return result
 }
 
+async function collectShipinhaoManageMetrics(
+  page: Page,
+  externalContentId: string
+): Promise<Partial<AnalyticsMetrics>> {
+  let frame = page.frames().find((item) => item.name() === 'postCard')
+  if (!frame) {
+    await page.click('a.finder-ui-desktop-menu__sub__link:has-text("内容管理")', {
+      timeout: 10_000
+    })
+    await page.waitForFunction(
+      () => {
+        const owner = globalThis as unknown as {
+          document?: { querySelector(selector: string): { name?: string } | null }
+        }
+        return Boolean(owner.document?.querySelector('iframe[name="postCard"]'))
+      },
+      undefined,
+      { timeout: 30_000, polling: 1_000 }
+    )
+    frame = page.frames().find((item) => item.name() === 'postCard')
+  }
+  if (!frame) {
+    throw new Error('找不到视频号内容卡片 iframe')
+  }
+  try {
+    await frame.waitForSelector('.post-feed-item', { state: 'attached', timeout: 15_000 })
+  } catch (error) {
+    const cardExists = await frame
+      .evaluate(() => {
+        const owner = globalThis as unknown as {
+          document?: { querySelector(selector: string): unknown }
+        }
+        return Boolean(owner.document?.querySelector('.post-feed-item'))
+      })
+      .catch(() => 0)
+    if (!cardExists) throw error
+  }
+
+  const statistics = await frame.evaluate<ShipinhaoWorkStatistics | null, string>((targetId) => {
+    const owner = globalThis as unknown as {
+      document?: { querySelectorAll(selector: '.post-feed-item'): Iterable<ShipinhaoVueNode> }
+    }
+    if (!owner.document) return null
+    for (const node of owner.document.querySelectorAll('.post-feed-item')) {
+      const post = node.__vue__?.$props?.post
+      if (!post || String(post.objectId ?? '') !== targetId) continue
+      const pick = (value: unknown): string =>
+        value === null || value === undefined ? '' : String(value)
+      return {
+        readCount: pick(post.readCount),
+        likeCount: pick(post.likeCount),
+        commentCount: pick(post.commentCount),
+        forwardCount: pick(post.forwardCount),
+        favCount: pick(post.favCount)
+      }
+    }
+    return null
+  }, externalContentId)
+
+  if (!statistics) {
+    throw new Error(`找不到视频号作品：${externalContentId}`)
+  }
+
+  const mappings: Array<[BrowserAnalyticsMetric, keyof ShipinhaoWorkStatistics]> = [
+    ['views', 'readCount'],
+    ['likes', 'likeCount'],
+    ['comments', 'commentCount'],
+    ['shares', 'forwardCount'],
+    ['saves', 'favCount']
+  ]
+  const result: Partial<AnalyticsMetrics> = {}
+  for (const [metric, field] of mappings) {
+    const value = parseBrowserMetric(statistics[field])
+    if (value === null) {
+      throw new Error(`无法读取视频号作品 ${externalContentId} 的${metric}数值`)
+    }
+    result[metric] = value
+  }
+  return result
+}
+
 export async function collectBrowserAnalyticsMetrics(
   platform: BrowserAnalyticsPlatform,
   input: { id: string; contentUrl?: string; externalContentId?: string }
@@ -281,6 +385,14 @@ export async function collectBrowserAnalyticsMetrics(
         throw new Error('xiaohongshu-manage 模式缺少 externalContentId')
       }
       return await collectXiaohongshuManageMetrics(page, externalContentId)
+    }
+
+    if (config.mode === 'shipinhao-manage') {
+      const externalContentId = input.externalContentId?.trim()
+      if (!externalContentId) {
+        throw new Error('shipinhao-manage 模式缺少 externalContentId')
+      }
+      return await collectShipinhaoManageMetrics(page, externalContentId)
     }
 
     const result: Partial<AnalyticsMetrics> = {}
