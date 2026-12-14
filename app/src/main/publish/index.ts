@@ -12,6 +12,7 @@ import type {
 import { emptyWbCopy } from '../../shared/types'
 import { getWeChatConfig } from './adapters/wechat'
 import { rpaProfileExists } from './adapters/rpa'
+import { notifyPublishResult } from '../notifications'
 
 const PLATFORMS: WbPlatform[] = ['douyin', 'xiaohongshu', 'shipinhao', 'fuwuhao']
 
@@ -263,6 +264,7 @@ export async function publishPackage(
     package_.status = aggregateStatus(package_)
     package_.updatedAt = new Date().toISOString()
     save()
+    notifyPublishResult(clone(package_))
     throw new Error(`发布通道尚未接入：${missingAdapters.join(', ')}`)
   }
 
@@ -296,6 +298,7 @@ export async function publishPackage(
     save()
   }
 
+  notifyPublishResult(clone(package_))
   if (failures.length > 0) throw new Error(failures.join('; '))
   return clone(package_)
 }

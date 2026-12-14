@@ -11,6 +11,7 @@ import type {
 import type {
   AnalyticsComment,
   AnalyticsOverview,
+  AppSettingsInfo,
   GenerationAsset,
   GenerationAssetKind,
   GenerationRun,
@@ -97,6 +98,9 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbPublishChannels: (): Promise<PublishChannelInfo[]> => ipcRenderer.invoke('publish:channels'),
   wbPublishPackage: (packageId: string, platforms: WbPlatform[]): Promise<PublishPackage> =>
     ipcRenderer.invoke('publish:start', packageId, platforms),
+  wbGetSettings: (): Promise<AppSettingsInfo> => ipcRenderer.invoke('app:get-settings'),
+  wbUpdateSettings: (patch: { notificationsEnabled?: boolean; openAtLogin?: boolean }): Promise<AppSettingsInfo> =>
+    ipcRenderer.invoke('app:update-settings', patch),
   wbSubscribe: (cb: () => void) => {
     const handler = () => cb()
     ipcRenderer.on('wb:tasks-updated', handler)

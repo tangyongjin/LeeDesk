@@ -1,5 +1,6 @@
 import fs from 'node:fs'
-import { dialog, ipcMain, shell } from 'electron'
+import { app, dialog, ipcMain, shell } from 'electron'
+import { getSettingsInfo, updateSettings } from '../settings'
 import {
   addLink,
   createContentOutput,
@@ -63,7 +64,7 @@ import {
   publishPackage,
   scanPublishPackages
 } from '../publish'
-import type { AnalyticsSnapshot, GenerationAssetKind, WbClip, WbCopy, WbPlatform } from '../../shared/types'
+import type { AnalyticsSnapshot, AppSettings, GenerationAssetKind, WbClip, WbCopy, WbPlatform } from '../../shared/types'
 
 export function registerIpc(): void {
   ipcMain.handle('leedesk:list-topics', () => listTopics())
@@ -253,6 +254,14 @@ export function registerIpc(): void {
     const run = listGenerationRuns().find((item) => item.id === runId)
     if (run) await shell.openPath(run.outputPath)
     return true
+  })
+
+  // ===== 桌面通知与设置 =====
+  ipcMain.handle('app:get-settings', () => getSettingsInfo())
+  ipcMain.handle('app:update-settings', (_event, patch: Partial<AppSettings>) => {
+    const result = updateSettings(patch)
+    app.setLoginItemSettings({ openAtLogin: result.settings.openAtLogin })
+    return result
   })
 
   // ===== 二期发布基础 =====

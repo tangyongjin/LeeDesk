@@ -395,6 +395,20 @@ export interface PublishWorkspaceInfo {
   count: number
 }
 
+// ===== 桌面通知与设置 =====
+
+export type AppNotificationKind = 'task-ready' | 'task-failed' | 'publish-result'
+
+export interface AppSettings {
+  notificationsEnabled: boolean
+  openAtLogin: boolean
+}
+
+export interface AppSettingsInfo {
+  settingsFile: string
+  settings: AppSettings
+}
+
 export const emptyWbCopy: WbCopy = {
   douyin: { title: '', body: '', tags: '', cover: '' },
   xiaohongshu: { title: '', body: '', tags: '', cover: '' },

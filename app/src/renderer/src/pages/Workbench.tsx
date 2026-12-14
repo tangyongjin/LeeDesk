@@ -3,6 +3,7 @@ import type {
   AnalyticsComment,
   AnalyticsMetrics,
   AnalyticsOverview,
+  AppSettingsInfo,
   GenerationAsset,
   GenerationAssetKind,
   GenerationMode,
@@ -849,6 +850,8 @@ export default function Workbench(): JSX.Element {
   const [publishChannels, setPublishChannels] = useState<PublishChannelInfo[]>([])
   const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null)
   const [analyticsImporting, setAnalyticsImporting] = useState(false)
+  const [appSettings, setAppSettings] = useState<AppSettingsInfo | null>(null)
+  const [settingsSaving, setSettingsSaving] = useState<'notifications' | 'login' | null>(null)
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -874,6 +877,10 @@ export default function Workbench(): JSX.Element {
     setAnalytics(await api.wbAnalyticsOverview())
   }, [api])
 
+  const reloadSettings = useCallback(async () => {
+    setAppSettings(await api.wbGetSettings())
+  }, [api])
+
   const reloadPublishChannels = useCallback(async () => {
     setPublishChannels(await api.wbPublishChannels())
   }, [api])
@@ -886,13 +893,16 @@ export default function Workbench(): JSX.Element {
   useEffect(() => {
     if (view === 'materials') void reloadMaterials()
     if (view === 'outputs') void reloadOutputs()
-    if (view === 'settings') void reloadWorkspace()
+    if (view === 'settings') {
+      void reloadWorkspace()
+      void reloadSettings()
+    }
     if (view === 'publish') {
       void reloadPublishPackages()
       void reloadPublishChannels()
     }
     if (view === 'data') void reloadAnalytics()
-  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels, reloadAnalytics])
+  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels, reloadAnalytics, reloadSettings])
 
   const create = async (): Promise<void> => {
     setCreating(true)
@@ -920,6 +930,18 @@ export default function Workbench(): JSX.Element {
       await Promise.all([reloadTasks(), reloadMaterials(), reloadWorkspace()])
     } finally {
       setScanning(false)
+    }
+  }
+
+  const saveSettings = async (
+    patch: { notificationsEnabled?: boolean; openAtLogin?: boolean },
+    key: 'notifications' | 'login'
+  ): Promise<void> => {
+    setSettingsSaving(key)
+    try {
+      setAppSettings(await api.wbUpdateSettings(patch))
+    } finally {
+      setSettingsSaving(null)
     }
   }
 
@@ -1151,7 +1173,43 @@ export default function Workbench(): JSX.Element {
               <div className="wb-setting-summary">
                 <span>运行中 {workspace?.runningCount ?? 0}</span>
                 <span>待确认 {workspace?.readyCount ?? 0}</span>
-                <span>通知策略：任务完成 / 待确认 / 失败</span>
+              </div>
+              <div className="wb-toggle-grid">
+                <div>
+                  <strong>系统通知</strong>
+                  <p>任务完成 / 待确认 / 失败 / 发布结果简要通知</p>
+                </div>
+                <button
+                  type="button"
+                  className={appSettings?.settings.notificationsEnabled ? 'active' : ''}
+                  disabled={settingsSaving === 'notifications'}
+                  onClick={() => void saveSettings(
+                    { notificationsEnabled: !(appSettings?.settings.notificationsEnabled ?? true) },
+                    'notifications'
+                  )}
+                >
+                  {settingsSaving === 'notifications' ? '保存中…' : appSettings?.settings.notificationsEnabled ? '已开启' : '已关闭'}
+                </button>
+              </div>
+              <div className="wb-toggle-grid">
+                <div>
+                  <strong>开机自启</strong>
+                  <p>登录系统后自动启动 LeeDesk 托盘</p>
+                </div>
+                <button
+                  type="button"
+                  className={appSettings?.settings.openAtLogin ? 'active' : ''}
+                  disabled={settingsSaving === 'login'}
+                  onClick={() => void saveSettings(
+                    { openAtLogin: !(appSettings?.settings.openAtLogin ?? true) },
+                    'login'
+                  )}
+                >
+                  {settingsSaving === 'login' ? '保存中…' : appSettings?.settings.openAtLogin ? '已开启' : '已关闭'}
+                </button>
+              </div>
+              <div className="wb-setting-grid">
+                <label>设置文件<code>{appSettings?.settingsFile ?? '…'}</code></label>
               </div>
               <div className="wb-hint">渲染引擎可在任务内选择 ffmpeg 无头渲染或剪映草稿。</div>
             </section>

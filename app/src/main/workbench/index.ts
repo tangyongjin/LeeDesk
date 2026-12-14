@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, app } from 'electron'
+import { BrowserWindow, app } from 'electron'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,6 +15,7 @@ import type {
   WorkbenchTask
 } from '../../shared/types'
 import { emptyWbCopy } from '../../shared/types'
+import { notifyTaskFailed, notifyTaskReady } from '../notifications'
 
 const PROJECT_ROOT = path.resolve(app.getAppPath(), '..')
 const WORKSPACE = process.env['WB_ROOT']
@@ -178,24 +179,6 @@ function clipLog(text: string, limit = 1500): string {
   return text.length > limit ? `…${text.slice(-limit)}` : text
 }
 
-function notifyReady(task: WorkbenchTask): void {
-  if (Notification.isSupported()) {
-    new Notification({
-      title: 'LeeDesk 待确认',
-      body: `${task.name} 已完成处理，请在工作台确认切片与文案`
-    }).show()
-  }
-}
-
-function notifyFailed(task: WorkbenchTask, label: string): void {
-  if (Notification.isSupported()) {
-    new Notification({
-      title: 'LeeDesk 处理失败',
-      body: `${task.name} · ${label}，请查看可定位原因`
-    }).show()
-  }
-}
-
 function textSnippet(text: string, limit = 70): string {
   const clean = text.replace(/\s+/g, ' ').trim()
   return clean.length > limit ? `${clean.slice(0, limit)}…` : clean
@@ -297,7 +280,7 @@ export function startTranscribe(task: WorkbenchTask): void {
       t.steps.transcribe = step('failed', clipLog(r.stderr))
       t.status = 'failed'
       touch(t)
-      notifyFailed(t, '转写')
+      notifyTaskFailed(t, '转写')
       return
     }
     const out = lastJsonLine(r.stdout)
@@ -309,7 +292,7 @@ export function startTranscribe(task: WorkbenchTask): void {
       generateCandidates(t)
       t.status = 'ready'
       touch(t)
-      notifyReady(t)
+      notifyTaskReady(t)
     } else {
       startMaster(t)
     }
@@ -336,7 +319,7 @@ export function startMaster(task: WorkbenchTask): void {
       t.steps.master = step('failed', clipLog(r.stderr))
       t.status = 'failed'
       touch(t)
-      notifyFailed(t, '播客正片')
+      notifyTaskFailed(t, '播客正片')
       return
     }
     t.masterPath = path.join(t.dir, 'podcast_master.mp3')
@@ -344,7 +327,7 @@ export function startMaster(task: WorkbenchTask): void {
     generateCandidates(t)
     t.status = 'ready'
     touch(t)
-    notifyReady(t)
+    notifyTaskReady(t)
   })
 }
 

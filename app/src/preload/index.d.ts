@@ -19,6 +19,7 @@ import type {
   GenerationRunInput,
   PublishChannelInfo,
   PublishPackage,
+  AppSettingsInfo,
   WbClip,
   WbCopy,
   WbMaterialFile,
@@ -99,5 +100,10 @@ export interface LeeDeskAPI {
   wbScanPublishPackages: () => Promise<PublishPackage[]>
   wbPublishChannels: () => Promise<PublishChannelInfo[]>
   wbPublishPackage: (packageId: string, platforms: WbPlatform[]) => Promise<PublishPackage>
+  wbGetSettings: () => Promise<AppSettingsInfo>
+  wbUpdateSettings: (patch: {
+    notificationsEnabled?: boolean
+    openAtLogin?: boolean
+  }) => Promise<AppSettingsInfo>
   wbSubscribe: (cb: () => void) => () => void
 }

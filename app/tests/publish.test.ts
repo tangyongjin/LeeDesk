@@ -13,7 +13,10 @@ vi.mock('electron', () => ({
     isPackaged: false,
     getAppPath: () => electronPaths.appPath,
     getPath: () => electronPaths.userData
-  }
+  },
+  Notification: Object.assign(function Notification() {}, {
+    isSupported: () => false
+  })
 }))
 
 let root = ''

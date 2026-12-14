@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, nativeImage, net, protocol, Tray } from 'elec
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerIpc } from './ipc'
+import { getSettings } from './settings'
 import { getWorkspaceInfo, setTasksChangedHandler } from './workbench'
 import { registerPublishAdapter } from './publish'
 import { createWeChatServiceAdapter } from './publish/adapters/wechat'
@@ -101,7 +102,7 @@ app.whenReady().then(() => {
   tray.on('click', () => win?.show())
   setTasksChangedHandler(updateTrayBadge)
   updateTrayBadge()
-  app.setLoginItemSettings({ openAtLogin: true })
+  app.setLoginItemSettings({ openAtLogin: getSettings().openAtLogin })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
