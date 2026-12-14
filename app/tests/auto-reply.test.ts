@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest'
-import { selectAutonomousDouyinReply } from '../src/main/comments/auto-reply'
+import {
+  selectAutonomousDouyinReply,
+  selectAutonomousReply
+} from '../src/main/comments/auto-reply'
 
 const comments = [
   { author: 'A', text: '这个说法有问题', canReply: true, externalCommentId: 'c1', contentId: 'p1' },
@@ -21,6 +24,17 @@ test('自主回复只选择可回复的正向评论', () => {
   expect(selected?.reason).toContain('保守致谢')
 })
 
+test('同一规则可用于小红书和视频号', () => {
+  for (const platform of ['xiaohongshu', 'shipinhao'] as const) {
+    expect(selectAutonomousReply(platform, comments)).toMatchObject({
+      platform,
+      externalCommentId: 'c2',
+      contentId: 'p1'
+    })
+  }
+})
+
 test('没有安全候选时不返回回复', () => {
   expect(selectAutonomousDouyinReply([comments[0]])).toBeNull()
+  expect(selectAutonomousReply('xiaohongshu', [comments[0]])).toBeNull()
 })

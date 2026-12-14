@@ -395,3 +395,267 @@ test('抖音评论配置检查不填写且不提交回复', async () => {
   expect(context.close).not.toHaveBeenCalled()
   expect(result.message).toContain('未填写、未提交回复')
 })
+
+function writeXiaohongshuManageConfig(): void {
+  const config = {
+    xiaohongshu: {
+      mode: 'xiaohongshu-comment-manage',
+      commentUrlTemplate: 'https://creator.xiaohongshu.com/new/note-manager',
+      replyInputSelector: 'div.comment-reply-input__editor[contenteditable="true"]',
+      submitSelector: 'button:has-text("发送")',
+      successSelector: '.comment-manager__list'
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'comment-rpa.json'), JSON.stringify(config))
+}
+
+test('小红书管理页模式按笔记和评论 ID 精确回复', async () => {
+  writeXiaohongshuManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+
+  const commentPage = {
+    waitForLoadState: vi.fn(),
+    waitForSelector: vi.fn(),
+    locator: vi.fn((selector: string) => {
+      if (selector.startsWith('article.comment-row')) {
+        return {
+          first: () => ({
+            count: vi.fn().mockResolvedValue(1),
+            locator: (inner: string) => ({
+              first: () => ({
+                click: vi.fn().mockImplementation(async () => {
+                  expect(inner).toBe('button[aria-label="回复评论"]')
+                })
+              })
+            })
+          })
+        }
+      }
+      if (selector.includes('comment-reply-input__editor')) {
+        const submit = {
+          isEnabled: vi.fn().mockResolvedValue(true),
+          click: vi.fn()
+        }
+        const input = {
+          waitFor: vi.fn(),
+          click: vi.fn(),
+          fill: vi.fn().mockImplementation(async (value: string) => {
+            expect(value).toBe('测试回复')
+          }),
+          textContent: vi.fn().mockResolvedValue('测试回复'),
+          locator: vi.fn(() => submit)
+        }
+        return { last: () => input }
+      }
+      return {
+        getByText: () => ({ first: () => ({ waitFor: vi.fn() }) })
+      }
+    }),
+    url: vi.fn(() => 'https://creator.xiaohongshu.com/new/comment-manager?noteId=note-1')
+  }
+  const listPage = {
+    goto: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    waitForSelector: vi.fn(),
+    evaluate: vi.fn().mockResolvedValue(0),
+    locator: vi.fn(() => ({
+      nth: () => ({
+        locator: (selector: string) => ({
+          first: () => ({
+            click: vi.fn().mockImplementation(async () => {
+              expect(selector).toBe('button[aria-label="评论管理"]')
+            })
+          })
+        })
+      })
+    })),
+    context: vi.fn(() => context),
+    url: vi.fn(() => 'https://creator.xiaohongshu.com/new/note-manager')
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => listPage),
+    waitForEvent: vi.fn(async (event: string) => {
+      expect(event).toBe('page')
+      return commentPage
+    }),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('xiaohongshu')
+
+  const result = await sender.send({ comment: { ...comment(), platform: 'xiaohongshu' }, reply: '测试回复' })
+
+  expect(listPage.evaluate).toHaveBeenCalledWith(expect.any(Function), 'content-1')
+  expect(context.waitForEvent).toHaveBeenCalledWith('page', expect.anything())
+  expect(commentPage.locator).toHaveBeenCalledWith(
+    'article.comment-row[data-comment-id="comment-1"]'
+  )
+  expect(commentPage.locator).toHaveBeenCalledWith(
+    'div.comment-reply-input__editor[contenteditable="true"]'
+  )
+  expect(result.url).toContain('noteId=note-1')
+  expect(result.message).toContain('评论回复已提交并确认')
+})
+
+test('小红书找不到目标评论时失败且不填写', async () => {
+  writeXiaohongshuManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+
+  const commentPage = {
+    waitForLoadState: vi.fn(),
+    waitForSelector: vi.fn(),
+    locator: vi.fn(() => ({
+      first: () => ({ count: vi.fn().mockResolvedValue(0), locator: vi.fn() })
+    })),
+    fill: vi.fn(),
+    url: vi.fn(() => 'https://creator.xiaohongshu.com/new/comment-manager')
+  }
+  const listPage = {
+    goto: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    waitForSelector: vi.fn(),
+    evaluate: vi.fn().mockResolvedValue(0),
+    locator: vi.fn(() => ({
+      nth: () => ({ locator: () => ({ first: () => ({ click: vi.fn() }) }) })
+    })),
+    context: vi.fn(() => ({ waitForEvent: vi.fn(async () => commentPage) })),
+    url: vi.fn()
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => listPage),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('xiaohongshu')
+
+  await expect(sender.send({ comment: { ...comment(), platform: 'xiaohongshu' }, reply: '测试回复' }))
+    .rejects.toThrow('找不到小红书评论：comment-1')
+  expect(commentPage.fill).not.toHaveBeenCalled()
+})
+
+test('小红书评论缺少作品 ID 时不启动浏览器', async () => {
+  writeXiaohongshuManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const data = { ...comment(), platform: 'xiaohongshu' as const, contentId: undefined }
+  const sender = createBrowserCommentSender('xiaohongshu')
+
+  await expect(sender.send({ comment: data, reply: '测试回复' }))
+    .rejects.toThrow('xiaohongshu 评论缺少 contentId')
+  expect(launchPersistentContext).not.toHaveBeenCalled()
+})
+
+function writeShipinhaoManageConfig(): void {
+  const config = {
+    shipinhao: {
+      mode: 'shipinhao-comment-manage',
+      commentUrlTemplate: 'https://channels.weixin.qq.com/platform/interaction/comment?isImageMode=0',
+      replyInputSelector: 'textarea.create-input',
+      submitSelector: 'text="评论"',
+      successSelector: '.comment-item'
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'comment-rpa.json'), JSON.stringify(config))
+}
+
+test('视频号管理页模式按作品和评论 Vue 数据精确回复', async () => {
+  writeShipinhaoManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+
+  const frame = {
+    waitForSelector: vi.fn(),
+    evaluate: vi.fn()
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(0),
+    url: vi.fn(() => 'https://channels.weixin.qq.com/platform/interaction/comment'),
+    locator: vi.fn((selector: string) => {
+      if (selector === 'textarea.create-input') {
+        const submit = { isEnabled: vi.fn().mockResolvedValue(true), click: vi.fn() }
+        return {
+          last: () => ({
+            waitFor: vi.fn(),
+            click: vi.fn(),
+            fill: vi.fn(),
+            inputValue: vi.fn().mockResolvedValue('测试回复'),
+            locator: vi.fn(() => submit)
+          })
+        }
+      }
+      if (selector === '.comment-feed-wrap' || selector === '.comment-item') {
+        return {
+          nth: () => ({
+            click: vi.fn(),
+            locator: (inner: string) => ({
+              first: () => ({
+                click: vi.fn().mockImplementation(async () => {
+                  expect(inner).toBe('.action-item')
+                })
+              })
+            })
+          }),
+          getByText: () => ({ first: () => ({ waitFor: vi.fn() }) })
+        }
+      }
+      return { first: () => ({ click: vi.fn() }) }
+    })
+  }
+  const page = {
+    goto: vi.fn(),
+    waitForSelector: vi.fn(),
+    frames: vi.fn(() => [{ name: vi.fn(() => 'interaction'), ...frame }]),
+    url: vi.fn(() => 'https://channels.weixin.qq.com/platform/interaction/comment')
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('shipinhao')
+
+  const result = await sender.send({ comment: { ...comment(), platform: 'shipinhao' }, reply: '测试回复' })
+
+  expect(page.waitForSelector).toHaveBeenCalledWith('iframe[name="interaction"]', expect.anything())
+  expect(frame.evaluate).toHaveBeenNthCalledWith(1, expect.any(Function), 'content-1')
+  expect(frame.evaluate).toHaveBeenNthCalledWith(2, expect.any(Function), 'comment-1')
+  expect(frame.locator).toHaveBeenCalledWith('textarea.create-input')
+  expect(result.message).toContain('评论回复已提交并确认')
+})
+
+test('视频号找不到目标作品时失败且不填写', async () => {
+  writeShipinhaoManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+
+  const frame = {
+    waitForSelector: vi.fn(),
+    evaluate: vi.fn().mockResolvedValue(null),
+    locator: vi.fn(),
+    fill: vi.fn()
+  }
+  const page = {
+    goto: vi.fn(),
+    waitForSelector: vi.fn(),
+    frames: vi.fn(() => [{ name: vi.fn(() => 'interaction'), ...frame }]),
+    url: vi.fn()
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('shipinhao')
+
+  await expect(sender.send({ comment: { ...comment(), platform: 'shipinhao' }, reply: '测试回复' }))
+    .rejects.toThrow('找不到视频号作品：content-1')
+  expect(frame.fill).not.toHaveBeenCalled()
+})

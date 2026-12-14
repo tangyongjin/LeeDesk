@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Page } from 'playwright'
+import type { BrowserContext, Frame, Page } from 'playwright'
 import type { CommentSendResult, CommentSender } from '../../analytics'
 import { openRpaCommentPage } from '../../publish/adapters/rpa'
 import type { CommentRpaCheckInput, CommentRpaCheckResult, WbPlatform } from '../../../shared/types'
@@ -10,7 +10,7 @@ export interface BrowserCommentPlatformConfig {
   replyInputSelector: string
   submitSelector: string
   successSelector: string
-  mode?: 'douyin-comment-manage'
+  mode?: 'douyin-comment-manage' | 'xiaohongshu-comment-manage' | 'shipinhao-comment-manage'
 }
 
 type BrowserCommentConfig = Partial<
@@ -93,6 +93,15 @@ interface DouyinBrowserNode {
 
 interface DouyinBrowserDocument {
   querySelectorAll(selector: string): Iterable<DouyinBrowserNode>
+}
+
+interface ManagedBrowserNode {
+  getAttribute?: (name: string) => string | null
+  [key: string]: unknown
+}
+
+interface ManagedBrowserDocument {
+  querySelectorAll(selector: string): Iterable<ManagedBrowserNode>
 }
 
 function getConfigPath(): string {
@@ -220,6 +229,192 @@ async function openDouyinTargetCommentReply(
   return target
 }
 
+interface XhsNoteImpression {
+  noteTarget?: { value?: { noteId?: unknown } }
+}
+
+interface XhsCommentRow {
+  commentId?: unknown
+}
+
+interface ShipinhaoFeedItem {
+  objectId?: unknown
+}
+
+interface ShipinhaoCommentItem {
+  commentId?: unknown
+}
+
+type ManagedPage = Page | Frame
+
+async function openXiaohongshuTargetCommentReply(
+  page: Page,
+  contentId: string,
+  externalCommentId: string
+): Promise<Page> {
+  await page.waitForSelector('.note-card', { state: 'visible', timeout: 30_000 })
+  const noteIndex = await page.evaluate<number | null, string>((noteId) => {
+    const browserDocument = (globalThis as unknown as { document?: ManagedBrowserDocument }).document
+    if (!browserDocument) return null
+    const cards = [...browserDocument.querySelectorAll('.note-card')]
+    const index = cards.findIndex((card) => {
+      try {
+        const impression = JSON.parse(card.getAttribute?.('data-impression') ?? '{}') as XhsNoteImpression
+        return impression.noteTarget?.value?.noteId === noteId
+      } catch {
+        return false
+      }
+    })
+    return index >= 0 ? index : null
+  }, contentId)
+  if (noteIndex === null) {
+    throw new Error(`找不到小红书作品：${contentId}`)
+  }
+
+  const noteCard = page.locator('.note-card').nth(noteIndex)
+  const popupPromise = page.context().waitForEvent('page', { timeout: 15_000 }) as Promise<Page>
+  await noteCard.locator('button[aria-label="评论管理"]').first().click({ timeout: 15_000 })
+  const commentPage = await popupPromise
+  await commentPage.waitForLoadState('domcontentloaded')
+  await commentPage.waitForSelector('article.comment-row[data-comment-id]', {
+    state: 'visible',
+    timeout: 30_000
+  })
+
+  const targetRow = commentPage
+    .locator(`article.comment-row[data-comment-id="${externalCommentId}"]`)
+    .first()
+  if (!(await targetRow.count())) {
+    throw new Error(`找不到小红书评论：${externalCommentId}`)
+  }
+  await targetRow.locator('button[aria-label="回复评论"]').first().click({ timeout: 15_000 })
+  return commentPage
+}
+
+async function sendXiaohongshuManagedReply(page: Page, reply: string): Promise<void> {
+  const input = page.locator('div.comment-reply-input__editor[contenteditable="true"]').last()
+  await input.waitFor({ state: 'visible', timeout: 30_000 })
+  await input.click({ timeout: 10_000 })
+  await input.fill(reply)
+  const inputText = (await input.textContent())?.trim()
+  if (inputText !== reply) {
+    throw new Error(`小红书回复文本未写入：${inputText ?? ''}`)
+  }
+
+  const submit = input.locator(
+    'xpath=ancestor::div[contains(@class, "comment-reply-input__footer")][1]//button[normalize-space()="发送"]'
+  )
+  if (!(await submit.isEnabled({ timeout: 10_000 }))) {
+    throw new Error('小红书目标发送按钮不可用')
+  }
+  await submit.click({ timeout: 10_000 })
+  await page.locator('.comment-manager__list').getByText(reply).first().waitFor({
+    state: 'visible',
+    timeout: 30_000
+  })
+}
+
+async function getInteractionFrame(page: Page): Promise<Frame> {
+  await page.waitForSelector('iframe[name="interaction"]', {
+    state: 'attached',
+    timeout: 30_000
+  })
+  const frame = page.frames().find((item) => item.name() === 'interaction')
+  if (!frame) throw new Error('找不到视频号互动管理 iframe')
+  await frame.waitForSelector('.comment-feed-wrap', { state: 'visible', timeout: 30_000 })
+  return frame
+}
+
+async function openShipinhaoTargetCommentReply(
+  frame: Frame,
+  contentId: string,
+  externalCommentId: string
+): Promise<void> {
+  const feedIndex = await frame.evaluate<number | null, string>((objectId) => {
+    const browserDocument = (globalThis as unknown as { document?: ManagedBrowserDocument }).document
+    if (!browserDocument) return null
+    const feeds = [...browserDocument.querySelectorAll('.comment-feed-wrap')]
+
+    function findValue(source: unknown, key: string, depth = 0): unknown {
+      if (depth > 8 || source === null || source === undefined || typeof source !== 'object') {
+        return undefined
+      }
+      const value = source as Record<string, unknown>
+      if (Object.prototype.hasOwnProperty.call(value, key)) return value[key]
+      for (const [name, child] of Object.entries(value)) {
+        if (['$el', 'el', 'ctx', 'component'].includes(name)) continue
+        if (child === null || typeof child !== 'object') continue
+        const found = findValue(child, key, depth + 1)
+        if (found !== undefined) return found
+      }
+      return undefined
+    }
+
+    const index = feeds.findIndex((feed) => findValue(feed, 'objectId') === objectId)
+    return index >= 0 ? index : null
+  }, contentId)
+  if (feedIndex === null) {
+    throw new Error(`找不到视频号作品：${contentId}`)
+  }
+
+  await frame.locator('.comment-feed-wrap').nth(feedIndex).click({ timeout: 15_000 })
+  await frame.waitForSelector('.comment-item', { state: 'visible', timeout: 30_000 })
+
+  const commentIndex = await frame.evaluate<number | null, string>((commentId) => {
+    const browserDocument = (globalThis as unknown as { document?: ManagedBrowserDocument }).document
+    if (!browserDocument) return null
+    function findValue(source: unknown, key: string, depth = 0): unknown {
+      if (depth > 8 || source === null || source === undefined || typeof source !== 'object') {
+        return undefined
+      }
+      const value = source as Record<string, unknown>
+      if (Object.prototype.hasOwnProperty.call(value, key)) return value[key]
+      for (const [name, child] of Object.entries(value)) {
+        if (['$el', 'el', 'ctx', 'component'].includes(name)) continue
+        if (child === null || typeof child !== 'object') continue
+        const found = findValue(child, key, depth + 1)
+        if (found !== undefined) return found
+      }
+      return undefined
+    }
+    const comments = [...browserDocument.querySelectorAll('.comment-item')]
+    const index = comments.findIndex((comment) => findValue(comment, 'commentId') === commentId)
+    return index >= 0 ? index : null
+  }, externalCommentId)
+  if (commentIndex === null) {
+    throw new Error(`找不到视频号评论：${externalCommentId}`)
+  }
+
+  const commentItem = frame.locator('.comment-item').nth(commentIndex)
+  const replyControl = commentItem
+    .locator('.action-item', { hasText: '回复' })
+    .first()
+  await replyControl.click({ timeout: 15_000 })
+}
+
+async function sendShipinhaoManagedReply(frame: Frame, reply: string): Promise<void> {
+  const input = frame.locator('textarea.create-input').last()
+  await input.waitFor({ state: 'visible', timeout: 30_000 })
+  await input.click({ timeout: 10_000 })
+  await input.fill(reply)
+  const inputText = (await input.inputValue())?.trim()
+  if (inputText !== reply) {
+    throw new Error(`视频号回复文本未写入：${inputText ?? ''}`)
+  }
+
+  const submit = input.locator(
+    'xpath=ancestor::div[contains(@class, "comment-create-content")][1]//*[normalize-space()="评论"]'
+  )
+  if (!(await submit.isEnabled({ timeout: 10_000 }))) {
+    throw new Error('视频号目标提交按钮不可用')
+  }
+  await submit.click({ timeout: 10_000 })
+  await frame.locator('.comment-item').getByText(reply).first().waitFor({
+    state: 'visible',
+    timeout: 30_000
+  })
+}
+
 async function sendDouyinManagedReply(
   page: Page,
   reply: string
@@ -265,8 +460,8 @@ export function createBrowserCommentSender(
       }
 
       const contentId = comment.contentId?.trim()
-      if (config.mode === 'douyin-comment-manage' && !contentId) {
-        throw new Error('douyin 评论缺少 contentId，不能通过浏览器回复')
+      if (config.mode && !contentId) {
+        throw new Error(`${platform} 评论缺少 contentId，不能通过浏览器回复`)
       }
       const commentUrl = buildCommentUrl(config, {
         externalCommentId,
@@ -276,12 +471,25 @@ export function createBrowserCommentSender(
 
       const page = await openRpaCommentPage(platform, commentUrl)
       try {
+        let managedPage: Page | Frame | null = null
         if (config.mode === 'douyin-comment-manage') {
           await selectDouyinWork(page, contentId!)
           await openDouyinTargetCommentReply(page, externalCommentId)
+          managedPage = page
+        } else if (config.mode === 'xiaohongshu-comment-manage') {
+          managedPage = await openXiaohongshuTargetCommentReply(page, contentId!, externalCommentId)
+        } else if (config.mode === 'shipinhao-comment-manage') {
+          const frame = await getInteractionFrame(page)
+          await openShipinhaoTargetCommentReply(frame, contentId!, externalCommentId)
+          managedPage = frame
         }
+
         if (config.mode === 'douyin-comment-manage') {
           await sendDouyinManagedReply(page, reply)
+        } else if (config.mode === 'xiaohongshu-comment-manage') {
+          await sendXiaohongshuManagedReply(managedPage as Page, reply)
+        } else if (config.mode === 'shipinhao-comment-manage') {
+          await sendShipinhaoManagedReply(managedPage as Frame, reply)
         } else {
           await page.waitForSelector(config.replyInputSelector, {
             state: 'visible',
@@ -295,7 +503,7 @@ export function createBrowserCommentSender(
           })
         }
         return {
-          url: page.url(),
+          url: (managedPage ?? page).url(),
           message: `${platform} 评论回复已提交并确认：${externalCommentId}`
         }
       } catch (error) {
@@ -313,8 +521,8 @@ export async function checkBrowserCommentRpaConfig(
   const config = readConfig(platform)
   const externalCommentId = input.externalCommentId?.trim() || 'rpa-config-check'
   const contentId = input.contentId?.trim() || ''
-  if (config.mode === 'douyin-comment-manage' && !contentId) {
-    throw new Error('douyin 评论配置检查缺少 contentId')
+  if (config.mode && !contentId) {
+    throw new Error(`${platform} 评论配置检查缺少 contentId`)
   }
   const url = buildCommentUrl(config, {
     externalCommentId,
@@ -325,21 +533,31 @@ export async function checkBrowserCommentRpaConfig(
   let page: Page | null = null
   try {
     page = await openRpaCommentPage(platform, url)
+    let managedPage: Page | Frame | null = null
     if (config.mode === 'douyin-comment-manage') {
       await selectDouyinWork(page, contentId)
       await openDouyinTargetCommentReply(page, externalCommentId)
+      managedPage = page
+    } else if (config.mode === 'xiaohongshu-comment-manage') {
+      managedPage = await openXiaohongshuTargetCommentReply(page, contentId, externalCommentId)
+    } else if (config.mode === 'shipinhao-comment-manage') {
+      const frame = await getInteractionFrame(page)
+      await openShipinhaoTargetCommentReply(frame, contentId, externalCommentId)
+      managedPage = frame
     }
-    await page.waitForSelector(config.replyInputSelector, {
+
+    const checkTarget = managedPage ?? page
+    await checkTarget.waitForSelector(config.replyInputSelector, {
       state: 'visible',
       timeout: 15_000
     })
-    const submitButton = page.locator(config.submitSelector).first()
+    const submitButton = checkTarget.locator(config.submitSelector).first()
     await submitButton.waitFor({ state: 'visible', timeout: 15_000 })
-    await page.locator(config.successSelector).count()
+    await checkTarget.locator(config.successSelector).count()
 
     return {
       platform,
-      url,
+      url: managedPage?.url() ?? url,
       replyInputSelector: config.replyInputSelector,
       submitSelector: config.submitSelector,
       successSelector: config.successSelector,
