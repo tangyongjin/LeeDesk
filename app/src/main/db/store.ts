@@ -27,13 +27,6 @@ interface StoreState {
   outputs: ContentOutput[]
 }
 
-const defaultState: StoreState = {
-  topics: [],
-  assets: [],
-  ideas: [],
-  outputs: []
-}
-
 const extensionKinds: Record<string, AssetKind> = {
   '.jpg': 'image',
   '.jpeg': 'image',
@@ -67,24 +60,54 @@ function getStorePath(): string {
   return path.join(dataDir, 'leedesk.json')
 }
 
+function emptyState(): StoreState {
+  return {
+    topics: [],
+    assets: [],
+    ideas: [],
+    outputs: []
+  }
+}
+
+function archiveCorruptState(filePath: string, error: unknown): void {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const backupPath = `${filePath}.corrupt-${stamp}-${crypto.randomUUID().slice(0, 8)}`
+  try {
+    fs.renameSync(filePath, backupPath)
+    console.error(`数据文件损坏，已备份到 ${backupPath}`, error)
+  } catch (backupError) {
+    console.error(`数据文件损坏，且备份失败：${filePath}`, error, backupError)
+  }
+}
+
 function readState(filePath: string): StoreState {
+  if (!fs.existsSync(filePath)) return emptyState()
+
+  let parsed: Partial<StoreState>
   try {
     const raw = fs.readFileSync(filePath, 'utf8')
-    const parsed = JSON.parse(raw) as Partial<StoreState>
-    return {
-      topics: parsed.topics ?? [],
-      assets: (parsed.assets ?? []).map((asset) => ({
-        ...asset,
-        tags: normalizeTags(asset.tags)
-      })),
-      ideas: parsed.ideas ?? [],
-      outputs: (parsed.outputs ?? []).map((output) => ({
-        ...output,
-        assetIds: output.assetIds ?? []
-      }))
-    }
-  } catch {
-    return { ...defaultState }
+    parsed = JSON.parse(raw) as Partial<StoreState>
+  } catch (error) {
+    archiveCorruptState(filePath, error)
+    return emptyState()
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    archiveCorruptState(filePath, new Error('数据文件根节点必须是 JSON 对象'))
+    return emptyState()
+  }
+
+  return {
+    topics: Array.isArray(parsed.topics) ? parsed.topics : [],
+    assets: (Array.isArray(parsed.assets) ? parsed.assets : []).map((asset) => ({
+      ...asset,
+      tags: normalizeTags(asset.tags)
+    })),
+    ideas: Array.isArray(parsed.ideas) ? parsed.ideas : [],
+    outputs: (Array.isArray(parsed.outputs) ? parsed.outputs : []).map((output) => ({
+      ...output,
+      assetIds: output.assetIds ?? []
+    }))
   }
 }
 
@@ -107,7 +130,27 @@ const storePath = getStorePath()
 let state = readState(storePath)
 
 function save(): void {
-  fs.writeFileSync(storePath, JSON.stringify(state, null, 2), 'utf8')
+  const tempPath = `${storePath}.tmp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`
+  const file = fs.openSync(tempPath, 'w')
+
+  try {
+    fs.writeFileSync(file, JSON.stringify(state, null, 2), 'utf8')
+    fs.fsyncSync(file)
+    fs.closeSync(file)
+    fs.renameSync(tempPath, storePath)
+  } catch (error) {
+    try {
+      fs.closeSync(file)
+    } catch {
+      // 文件可能已经关闭，无需再次处理。
+    }
+    try {
+      fs.unlinkSync(tempPath)
+    } catch {
+      // 临时文件可能尚未创建成功，无需再次处理。
+    }
+    throw error
+  }
 }
 
 function getTopic(topicId: string): Topic {
