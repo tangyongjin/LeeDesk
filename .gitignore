@@ -10,6 +10,7 @@ dist/
 data/*.db
 data/*.sqlite*
 data/leedesk.json
+data/screenshots/
 
 # Media workbench runtime
 workbench/tasks.json

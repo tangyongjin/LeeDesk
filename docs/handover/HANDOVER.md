@@ -7,6 +7,12 @@
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 ## 已完成
+### 005 选题截图剪贴板导入（2026-12-14）
+- 选题详情页支持粘贴剪贴板截图，或点击「粘贴截图」导入
+- 主进程读取 Electron clipboard 图像，保存为 PNG 后建立素材记录
+- 开发环境保存到 `data/screenshots/<选题ID>/`，打包环境保存到 `userData`
+- 普通文本粘贴不受影响；截图运行数据已加入 `.gitignore`
+- `npm run typecheck` 与 `npm run build` 通过
 ### 004 选题素材拖拽导入（2026-12-14）
 - 选题详情页支持直接拖入本地文件 / 文件夹，文件夹递归导入
 - 使用 Electron `webUtils` 在 preload 解析拖拽文件路径
@@ -59,7 +65,6 @@
   - `npm run typecheck` 与 `npm run build` 通过
 
 ## 待办
-- 截图剪贴板粘贴导入
 - 链接抓取失败的提示与手动补全标题 / 简介
 - 内容产出与素材关联
 - 素材缺失提示与修复入口

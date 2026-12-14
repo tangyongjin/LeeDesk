@@ -74,6 +74,7 @@ function App(): JSX.Element {
   const [addingLink, setAddingLink] = useState(false)
   const [dragActive, setDragActive] = useState(false)
   const [importingDropped, setImportingDropped] = useState(false)
+  const [importingClipboard, setImportingClipboard] = useState(false)
   const [loading, setLoading] = useState(true)
   const dragDepth = useRef(0)
 
@@ -109,6 +110,22 @@ function App(): JSX.Element {
     }
     void loadDetail(selectedId)
   }, [selectedId, loadDetail])
+
+  useEffect(() => {
+    if (view !== 'topics' || !detail) return
+
+    const handlePaste = (event: ClipboardEvent): void => {
+      const hasImage = Array.from(event.clipboardData?.items ?? []).some(
+        (item) => item.kind === 'file' && item.type.startsWith('image/')
+      )
+      if (!hasImage || importingClipboard) return
+      event.preventDefault()
+      void importClipboardImage()
+    }
+
+    window.addEventListener('paste', handlePaste)
+    return () => window.removeEventListener('paste', handlePaste)
+  }, [api, view, detail, importingClipboard])
 
   const filteredTopics = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -218,6 +235,20 @@ function App(): JSX.Element {
       window.alert(`导入拖拽素材失败：${error instanceof Error ? error.message : String(error)}`)
     } finally {
       setImportingDropped(false)
+    }
+  }
+
+  async function importClipboardImage(): Promise<void> {
+    if (!detail) return
+    setImportingClipboard(true)
+    try {
+      await api.importClipboardImage(detail.topic.id)
+      await loadDetail(detail.topic.id)
+      await loadTopics(detail.topic.id)
+    } catch (error) {
+      window.alert(`导入剪贴板截图失败：${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setImportingClipboard(false)
     }
   }
 
@@ -331,9 +362,9 @@ function App(): JSX.Element {
           </div>
         </div>
 
-        {(view === 'topics' && detail && (dragActive || importingDropped)) && (
+        {(view === 'topics' && detail && (dragActive || importingDropped || importingClipboard)) && (
           <div className="drag-import-overlay">
-            {importingDropped ? '正在导入素材…' : '松开以导入文件 / 文件夹'}
+            {importingClipboard ? '正在导入截图…' : importingDropped ? '正在导入素材…' : '松开以导入文件 / 文件夹'}
           </div>
         )}
 
@@ -582,6 +613,13 @@ function App(): JSX.Element {
                 <button type="button" onClick={() => void handleImport(api.importFolder)}>
                   导入文件夹
                 </button>
+                <button
+                  type="button"
+                  disabled={importingClipboard}
+                  onClick={() => void importClipboardImage()}
+                >
+                  {importingClipboard ? '导入中…' : '粘贴截图'}
+                </button>
               </div>
             </section>
 
@@ -617,7 +655,7 @@ function App(): JSX.Element {
             {!filteredAssets.length && (
               <div className="empty-assets">
                 <p>暂无素材</p>
-                <p>可以导入本地文件、文件夹，或粘贴网页链接。</p>
+                <p>可以导入本地文件、文件夹、粘贴截图，或粘贴网页链接。</p>
               </div>
             )}
 

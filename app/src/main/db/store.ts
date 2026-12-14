@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, clipboard } from 'electron'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -225,6 +225,30 @@ export function importPaths(topicId: string, paths: string[]): TopicAsset[] {
   topic.updatedAt = new Date().toISOString()
   save()
   return imported
+}
+
+export function importClipboardImage(topicId: string): TopicAsset {
+  getTopic(topicId)
+
+  const image = clipboard.readImage()
+  if (image.isEmpty()) throw new Error('剪贴板中没有可导入的图片')
+
+  const dataDir = app.isPackaged
+    ? app.getPath('userData')
+    : path.resolve(app.getAppPath(), '..', 'data')
+  const screenshotDir = path.join(dataDir, 'screenshots', topicId)
+  fs.mkdirSync(screenshotDir, { recursive: true })
+
+  const now = new Date()
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\..+$/, '')
+  const fileName = `screenshot-${stamp}-${crypto.randomUUID().slice(0, 8)}.png`
+  const filePath = path.join(screenshotDir, fileName)
+  fs.writeFileSync(filePath, image.toPNG())
+
+  const imported = importPaths(topicId, [filePath])
+  const asset = imported[0]
+  if (!asset) throw new Error('截图保存成功，但素材记录创建失败')
+  return asset
 }
 
 function decodeHtml(value: string): string {

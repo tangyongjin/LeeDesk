@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('leedesk', {
   importFiles: (topicId: string) => ipcRenderer.invoke('leedesk:import-files', topicId),
   importFolder: (topicId: string) => ipcRenderer.invoke('leedesk:import-folder', topicId),
   importDroppedPaths: (topicId: string, paths: string[]) => ipcRenderer.invoke('leedesk:import-dropped-paths', topicId, paths),
+  importClipboardImage: (topicId: string) => ipcRenderer.invoke('leedesk:import-clipboard-image', topicId),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   addLink: (topicId: string, url: string) => ipcRenderer.invoke('leedesk:add-link', topicId, url),
   updateAsset: (assetId: string, input: UpdateAssetInput) => ipcRenderer.invoke('leedesk:update-asset', assetId, input),

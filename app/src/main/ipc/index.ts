@@ -9,6 +9,7 @@ import {
   deleteIdea,
   deleteTopic,
   getTopicDetail,
+  importClipboardImage,
   importPaths,
   linkIdeaToTopic,
   listIdeas,
@@ -69,6 +70,7 @@ export function registerIpc(): void {
     return importPaths(topicId, validPaths)
   })
 
+  ipcMain.handle('leedesk:import-clipboard-image', (_event, topicId: string) => importClipboardImage(topicId))
   ipcMain.handle('leedesk:add-link', (_event, topicId: string, url: string) => addLink(topicId, url))
   ipcMain.handle('leedesk:update-asset', (_event, assetId: string, input) => updateAsset(assetId, input))
   ipcMain.handle('leedesk:delete-asset', (_event, assetId: string) => deleteAsset(assetId))
