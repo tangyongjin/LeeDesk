@@ -11,6 +11,7 @@ import type {
 } from '../../shared/types'
 import { emptyWbCopy } from '../../shared/types'
 import { getWeChatConfig } from './adapters/wechat'
+import { rpaProfileExists } from './adapters/rpa'
 
 const PLATFORMS: WbPlatform[] = ['douyin', 'xiaohongshu', 'shipinhao', 'fuwuhao']
 
@@ -319,8 +320,10 @@ export function getPublishChannelInfo(): PublishChannelInfo[] {
   return PLATFORMS.map((platform) => ({
     platform,
     channel: platform === 'fuwuhao' ? 'wechat_service_api' : 'browser_rpa',
-    implemented: platform === 'fuwuhao',
-    configured: platform === 'fuwuhao' ? Boolean(getWeChatConfig()) : false
+    implemented: true,
+    configured: platform === 'fuwuhao'
+      ? Boolean(getWeChatConfig())
+      : rpaProfileExists(platform as 'douyin' | 'xiaohongshu' | 'shipinhao')
   }))
 }
 

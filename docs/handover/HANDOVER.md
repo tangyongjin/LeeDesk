@@ -7,8 +7,19 @@
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 - 核心文件流程已接入 Vitest，`cd app && npm test` 可自动回归，不启动完整 Electron UI。
-- 二期发布基础架构与服务号官方 API 适配器已落地；三平台 RPA、生成增强、数据运营尚未接入。
+- 二期发布基础架构、服务号官方 API 与三平台 RPA 基础已落地；生成增强、数据运营尚未接入。
 ## 已完成
+### 016 抖音 / 小红书 / 视频号 RPA 基础（2026-12-14）
+- 引入 Playwright，支持持久化浏览器 profile 发布
+- 每平台独立登录态：`workbench/rpa-profiles/douyin|xiaohongshu|shipinhao`
+- 抖音、小红书、视频号适配器已接入发布状态机
+- 发布页四平台均标记已实现；RPA 配置状态按本地 profile 是否已有登录态判断
+- 通用流程：打开平台入口 → 等待文件控件 → 上传成片 → 填标题 / 描述 / 话题 → 点击发布 / 发表
+- 发布结果仍按已提交回报，用户需在浏览器 / 平台确认最终结果
+- 自动测试 mock Playwright，覆盖独立 profile、非无头、导航、上传、文案填写、发布点击、失败关闭上下文、缺成片不启动浏览器
+- 浏览器 profile 已加入 `.gitignore`
+- `npm test`、`npm run typecheck` 与 `npm run build` 通过
+- 注意：平台 DOM 变化可能导致 selector 失败；真实平台未联网验证
 ### 015 微信服务号官方 API 适配器（2026-12-14）
 - 支持从 `workbench/config/service-account.json` 或环境变量读取服务号 `appId` / `appSecret`
 - 支持 `WECHAT_API_BASE` 与配置文件自定义 API 地址，默认微信官方地址

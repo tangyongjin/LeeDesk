@@ -5,6 +5,11 @@ import { registerIpc } from './ipc'
 import { getWorkspaceInfo, setTasksChangedHandler } from './workbench'
 import { registerPublishAdapter } from './publish'
 import { createWeChatServiceAdapter } from './publish/adapters/wechat'
+import {
+  createDouyinRpaAdapter,
+  createShipinhaoRpaAdapter,
+  createXiaohongshuRpaAdapter
+} from './publish/adapters/rpa'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -77,6 +82,9 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(() => {
   registerAssetProtocol()
+  registerPublishAdapter('douyin', createDouyinRpaAdapter())
+  registerPublishAdapter('xiaohongshu', createXiaohongshuRpaAdapter())
+  registerPublishAdapter('shipinhao', createShipinhaoRpaAdapter())
   registerPublishAdapter('fuwuhao', createWeChatServiceAdapter())
   registerIpc()
   const win = createWindow()
