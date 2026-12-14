@@ -38,6 +38,7 @@ import {
   confirmCommentReply,
   getAnalyticsOverview,
   collectBrowserAnalyticsRecord,
+  collectServiceAccountComments,
   importAnalyticsSnapshot,
   skipComment,
   sendCommentReply,
@@ -235,6 +236,8 @@ export function registerIpc(): void {
   ipcMain.handle('analytics:send-reply', (_event, commentId: string) => sendCommentReply(commentId))
   ipcMain.handle('analytics:collect-browser', (_event, recordId: string) =>
     collectBrowserAnalyticsRecord(recordId))
+  ipcMain.handle('analytics:collect-service-comments', (_event, recordId: string) =>
+    collectServiceAccountComments(recordId))
   ipcMain.handle('comments:check-rpa', (_event, input: CommentRpaCheckInput) =>
     checkBrowserCommentRpaConfig(input.platform, input))
 

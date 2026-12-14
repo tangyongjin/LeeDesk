@@ -21,6 +21,37 @@ interface WeChatResponse {
   [key: string]: unknown
 }
 
+interface WeChatCommentItem {
+  user_comment_id?: number | string
+  comment_content?: string
+  content?: string
+  comment_time?: number
+  nickname?: string
+  openid?: string
+  comment?: {
+    user_comment_id?: number | string
+    comment_content?: string
+    content?: string
+    comment_time?: number
+    nickname?: string
+    openid?: string
+  }
+}
+
+interface WeChatCommentListResponse extends WeChatResponse {
+  comment?: WeChatCommentItem[]
+  comments?: WeChatCommentItem[]
+  list?: WeChatCommentItem[]
+}
+
+export interface WeChatServiceAccountComment {
+  contentId: string
+  externalCommentId: string
+  author: string
+  text: string
+  createdAt: string
+}
+
 let tokenCache: { token: string; expiresAt: number } | null = null
 
 export function resetWeChatTokenCacheForTests(): void {
@@ -315,4 +346,53 @@ export function createWeChatCommentSender(): CommentSender {
       return { message: `服务号评论回复已提交：${commentId}` }
     }
   }
+}
+
+export async function collectWeChatServiceAccountComments(msgDataId: string): Promise<WeChatServiceAccountComment[]> {
+  const contentId = msgDataId.trim()
+  if (!contentId) throw new Error('服务号评论采集缺少文章 msg_data_id')
+
+  const config = getWeChatConfig()
+  if (!config) {
+    throw new Error('服务号未配置，请先在 workbench/config/service-account.json 设置 appId 与 appSecret')
+  }
+
+  const token = await fetchToken(config)
+  const listUrl = new URL('/cgi-bin/comment/list', config.apiBase)
+  listUrl.searchParams.set('access_token', token)
+  const response = await fetch(listUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      msg_data_id: contentId,
+      begin: 0,
+      count: 50,
+      type: 0
+    })
+  })
+  const body = await readJson(response) as WeChatCommentListResponse
+  assertWeChat(body, '采集服务号评论')
+
+  const items = body.comment ?? body.comments ?? body.list ?? []
+  const comments: WeChatServiceAccountComment[] = []
+  for (const item of items) {
+    const detail = item.comment ?? item
+    const externalCommentId = String(item.user_comment_id ?? detail.user_comment_id ?? '').trim()
+    const text = String(detail.comment_content ?? item.comment_content ?? detail.content ?? item.content ?? '').trim()
+    if (!externalCommentId || !text) continue
+
+    const seconds = Number(detail.comment_time ?? item.comment_time ?? Math.floor(Date.now() / 1000))
+    const createdAt = Number.isFinite(seconds) && seconds > 0
+      ? new Date(seconds * 1000).toISOString()
+      : new Date().toISOString()
+    const author = String(detail.nickname ?? item.nickname ?? '').trim() || '微信用户'
+    comments.push({
+      contentId,
+      externalCommentId,
+      author,
+      text,
+      createdAt
+    })
+  }
+  return comments
 }

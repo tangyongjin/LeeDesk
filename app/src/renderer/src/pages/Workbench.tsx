@@ -775,11 +775,13 @@ function AnalyticsRecordRow(props: {
       </div>
       <button
         type="button"
-        disabled={busy || record.platform === 'fuwuhao'}
-        title={record.platform === 'fuwuhao' ? '服务号实时采集未实现' : undefined}
-        onClick={() => void run(() => window.leedesk.wbCollectAnalyticsRecord(record.id))}
+        disabled={busy}
+        title={record.platform === 'fuwuhao' ? '通过服务号官方 API 采集评论' : undefined}
+        onClick={() => void run(() => record.platform === 'fuwuhao'
+          ? window.leedesk.wbCollectServiceAccountComments(record.id)
+          : window.leedesk.wbCollectAnalyticsRecord(record.id))}
       >
-        {busy ? '采集中…' : '浏览器采集'}
+        {busy ? '采集中…' : record.platform === 'fuwuhao' ? '采集评论' : '浏览器采集'}
       </button>
     </article>
   )

@@ -86,6 +86,7 @@ export interface LeeDeskAPI {
   wbConfirmCommentReply: (commentId: string, reply?: string) => Promise<AnalyticsComment>
   wbSendCommentReply: (commentId: string) => Promise<AnalyticsComment>
   wbCollectAnalyticsRecord: (recordId: string) => Promise<AnalyticsOverview>
+  wbCollectServiceAccountComments: (recordId: string) => Promise<AnalyticsOverview>
   wbSkipComment: (commentId: string) => Promise<AnalyticsComment>
   wbCheckCommentRpa: (input: CommentRpaCheckInput) => Promise<CommentRpaCheckResult>
   wbListGenerationAssets: () => Promise<GenerationAsset[]>

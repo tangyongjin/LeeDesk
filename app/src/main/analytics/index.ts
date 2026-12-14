@@ -401,6 +401,37 @@ export async function collectBrowserAnalyticsRecord(recordId: string): Promise<A
   return getAnalyticsOverview()
 }
 
+export async function collectServiceAccountComments(recordId: string): Promise<AnalyticsOverview> {
+  const current = load()
+  const record = current.metrics.find((item) => item.id === recordId)
+  if (!record) throw new Error(`表现数据不存在：${recordId}`)
+  if (record.platform !== 'fuwuhao') {
+    throw new Error('只有服务号记录可以使用官方 API 采集评论')
+  }
+
+  const msgDataId = record.externalContentId?.trim()
+  if (!msgDataId) {
+    throw new Error('服务号表现数据缺少 externalContentId，不能采集评论')
+  }
+
+  const collector = await import('../publish/adapters/wechat')
+  const incoming = await collector.collectWeChatServiceAccountComments(msgDataId)
+  if (incoming.length === 0) return getAnalyticsOverview()
+
+  const comments: AnalyticsComment[] = incoming.map((item) => ({
+    id: `fuwuhao:${item.contentId}:${item.externalCommentId}`,
+    platform: 'fuwuhao',
+    contentId: item.contentId,
+    author: item.author,
+    text: item.text,
+    externalCommentId: item.externalCommentId,
+    status: 'pending',
+    createdAt: item.createdAt
+  }))
+  importAnalyticsSnapshot({ comments })
+  return getAnalyticsOverview()
+}
+
 export function resetAnalyticsStoreForTests(): void {
   commentSenders.clear()
 

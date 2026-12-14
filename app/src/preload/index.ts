@@ -79,6 +79,8 @@ contextBridge.exposeInMainWorld('leedesk', {
     ipcRenderer.invoke('analytics:send-reply', commentId),
   wbCollectAnalyticsRecord: (recordId: string): Promise<AnalyticsOverview> =>
     ipcRenderer.invoke('analytics:collect-browser', recordId),
+  wbCollectServiceAccountComments: (recordId: string): Promise<AnalyticsOverview> =>
+    ipcRenderer.invoke('analytics:collect-service-comments', recordId),
   wbSkipComment: (commentId: string): Promise<AnalyticsComment> =>
     ipcRenderer.invoke('analytics:skip-comment', commentId),
   wbCheckCommentRpa: (input: CommentRpaCheckInput): Promise<CommentRpaCheckResult> =>
