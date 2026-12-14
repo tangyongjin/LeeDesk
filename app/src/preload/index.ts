@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   ContentKind,
   CreateIdeaInput,
@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('leedesk', {
 
   importFiles: (topicId: string) => ipcRenderer.invoke('leedesk:import-files', topicId),
   importFolder: (topicId: string) => ipcRenderer.invoke('leedesk:import-folder', topicId),
+  importDroppedPaths: (topicId: string, paths: string[]) => ipcRenderer.invoke('leedesk:import-dropped-paths', topicId, paths),
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
   addLink: (topicId: string, url: string) => ipcRenderer.invoke('leedesk:add-link', topicId, url),
   updateAsset: (assetId: string, input: UpdateAssetInput) => ipcRenderer.invoke('leedesk:update-asset', assetId, input),
   deleteAsset: (assetId: string) => ipcRenderer.invoke('leedesk:delete-asset', assetId),

@@ -63,6 +63,12 @@ export function registerIpc(): void {
     return importPaths(topicId, result.filePaths)
   })
 
+  ipcMain.handle('leedesk:import-dropped-paths', (_event, topicId: string, paths: string[]) => {
+    const validPaths = (Array.isArray(paths) ? paths : [])
+      .filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+    return importPaths(topicId, validPaths)
+  })
+
   ipcMain.handle('leedesk:add-link', (_event, topicId: string, url: string) => addLink(topicId, url))
   ipcMain.handle('leedesk:update-asset', (_event, assetId: string, input) => updateAsset(assetId, input))
   ipcMain.handle('leedesk:delete-asset', (_event, assetId: string) => deleteAsset(assetId))

@@ -7,6 +7,12 @@
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 ## 已完成
+### 004 选题素材拖拽导入（2026-12-14）
+- 选题详情页支持直接拖入本地文件 / 文件夹，文件夹递归导入
+- 使用 Electron `webUtils` 在 preload 解析拖拽文件路径
+- 主进程复用 `importPaths`，仍记录原路径、不移动原文件
+- 拖拽高亮、导入中提示与失败提示
+- `npm run typecheck` 与 `npm run build` 通过
 ### 003 视频播客自动化工作台一期（2026-12-13）
 - Skill：`media-workbench`（SKILL.md + scripts，uv 管理独立 Python 3.12 环境）
 - 本地 ASR 转写：mlx-whisper（medium q4，M1 加速，走 hf-mirror），词级时间戳，产出 transcript.json/txt
@@ -53,7 +59,6 @@
   - `npm run typecheck` 与 `npm run build` 通过
 
 ## 待办
-- 拖拽文件 / 文件夹导入
 - 截图剪贴板粘贴导入
 - 链接抓取失败的提示与手动补全标题 / 简介
 - 内容产出与素材关联

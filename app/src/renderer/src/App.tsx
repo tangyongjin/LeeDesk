@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { DragEvent as ReactDragEvent } from 'react'
 import Workbench from './pages/Workbench'
 import type {
   AssetKind,
@@ -71,7 +72,10 @@ function App(): JSX.Element {
   const [ideaDraft, setIdeaDraft] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
   const [addingLink, setAddingLink] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
+  const [importingDropped, setImportingDropped] = useState(false)
   const [loading, setLoading] = useState(true)
+  const dragDepth = useRef(0)
 
   const api = window.leedesk
 
@@ -171,6 +175,52 @@ function App(): JSX.Element {
     await loadTopics(detail.topic.id)
   }
 
+  function handleDragEnter(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!detail || !event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    dragDepth.current += 1
+    setDragActive(true)
+  }
+
+  function handleDragOver(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!detail || !event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    setDragActive(true)
+  }
+
+  function handleDragLeave(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!detail || !event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setDragActive(false)
+  }
+
+  function handleDragDrop(event: ReactDragEvent<HTMLDivElement>): void {
+    if (!detail || !event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    dragDepth.current = 0
+    setDragActive(false)
+
+    const paths = Array.from(event.dataTransfer.files)
+      .map((file) => api.getPathForFile(file))
+      .filter((item) => item.trim() !== '')
+    if (paths.length > 0) void importDroppedPaths(paths)
+  }
+
+  async function importDroppedPaths(paths: string[]): Promise<void> {
+    if (!detail) return
+    setImportingDropped(true)
+    try {
+      await api.importDroppedPaths(detail.topic.id, paths)
+      await loadDetail(detail.topic.id)
+      await loadTopics(detail.topic.id)
+    } catch (error) {
+      window.alert(`导入拖拽素材失败：${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      setImportingDropped(false)
+    }
+  }
+
   async function handleAddLink(): Promise<void> {
     if (!detail || linkUrl.trim() === '') return
     setAddingLink(true)
@@ -263,7 +313,15 @@ function App(): JSX.Element {
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${dragActive && view === 'topics' && detail ? ' drag-active' : ''}`}
+      onDragEnter={view === 'topics' && detail ? handleDragEnter : undefined}
+      onDragOver={view === 'topics' && detail ? handleDragOver : undefined}
+      onDragLeave={view === 'topics' && detail ? handleDragLeave : undefined}
+      onDrop={(event) => {
+        if (view === 'topics' && detail) handleDragDrop(event)
+      }}
+    >
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">李</div>
@@ -272,6 +330,12 @@ function App(): JSX.Element {
             <p>自媒体中控台</p>
           </div>
         </div>
+
+        {(view === 'topics' && detail && (dragActive || importingDropped)) && (
+          <div className="drag-import-overlay">
+            {importingDropped ? '正在导入素材…' : '松开以导入文件 / 文件夹'}
+          </div>
+        )}
 
         <nav className="main-nav">
           <button

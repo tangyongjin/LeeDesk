@@ -25,6 +25,8 @@ export interface LeeDeskAPI {
 
   importFiles: (topicId: string) => Promise<TopicAsset[]>
   importFolder: (topicId: string) => Promise<TopicAsset[]>
+  importDroppedPaths: (topicId: string, paths: string[]) => Promise<TopicAsset[]>
+  getPathForFile: (file: File) => string
   addLink: (topicId: string, url: string) => Promise<TopicAsset>
   updateAsset: (assetId: string, input: UpdateAssetInput) => Promise<TopicAsset>
   deleteAsset: (assetId: string) => Promise<void>
