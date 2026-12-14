@@ -76,8 +76,20 @@ function writeDouyinManageConfig(): void {
   fs.writeFileSync(path.join(workspace, 'config', 'analytics-rpa.json'), JSON.stringify(config))
 }
 
-async function importOne(): Promise<void> {
-  const snapshot: AnalyticsSnapshot = { metrics: [record()] }
+function writeXiaohongshuManageConfig(): void {
+  const config = {
+    xiaohongshu: {
+      contentUrlTemplate: 'https://creator.xiaohongshu.com/new/note-manager',
+      successSelector: '.note-card__row--stats',
+      mode: 'xiaohongshu-manage'
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'analytics-rpa.json'), JSON.stringify(config))
+}
+
+async function importOne(transform: (data: AnalyticsRecord) => AnalyticsRecord = (data) => data): Promise<void> {
+  const snapshot: AnalyticsSnapshot = { metrics: [transform(record())] }
   const { importAnalyticsSnapshot } = await import('../src/main/analytics')
   await importAnalyticsSnapshot(snapshot)
 }
@@ -200,6 +212,65 @@ test('抖音管理页找不到作品时不更新业务数据', async () => {
 
   await expect(collectBrowserAnalyticsRecord('record-1'))
     .rejects.toThrow('douyin 浏览器表现数据采集失败：找不到抖音作品：content-1')
+  const overview = getAnalyticsOverview()
+  expect(overview.records[0].source).toBe('manual_import')
+  expect(overview.records[0].metrics.views).toBe(1)
+})
+
+test('小红书笔记管理页模式按外部笔记 ID 读取真实指标', async () => {
+  writeXiaohongshuManageConfig()
+  const { page, context } = createContext()
+  page.waitForSelector.mockResolvedValue(null)
+  page.evaluate.mockResolvedValue({
+    views: '1,234',
+    comments: '7',
+    likes: '56',
+    saves: '9',
+    shares: '8'
+  })
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne((data) => {
+    data.platform = 'xiaohongshu'
+    data.externalContentId = 'note-1'
+    return data
+  })
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  const overview = await collectBrowserAnalyticsRecord('record-1')
+
+  expect(launchPersistentContext).toHaveBeenCalledWith(
+    path.join(workspace, 'rpa-profiles', 'xiaohongshu'),
+    expect.anything()
+  )
+  expect(page.goto).toHaveBeenCalledWith('https://creator.xiaohongshu.com/new/note-manager', {
+    waitUntil: 'domcontentloaded'
+  })
+  expect(page.evaluate).toHaveBeenCalledWith(expect.any(Function), 'note-1')
+  const updated = overview.records[0]
+  expect(updated.source).toBe('browser_rpa')
+  expect(updated.metrics.views).toBe(1234)
+  expect(updated.metrics.comments).toBe(7)
+  expect(updated.metrics.likes).toBe(56)
+  expect(updated.metrics.saves).toBe(9)
+  expect(updated.metrics.shares).toBe(8)
+  expect(updated.metrics.clicks).toBe(6)
+})
+
+test('小红书笔记管理页找不到笔记时不更新业务数据', async () => {
+  writeXiaohongshuManageConfig()
+  const { page, context } = createContext()
+  page.waitForSelector.mockResolvedValue(null)
+  page.evaluate.mockResolvedValue(null)
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne((data) => {
+    data.platform = 'xiaohongshu'
+    data.externalContentId = 'note-1'
+    return data
+  })
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  await expect(collectBrowserAnalyticsRecord('record-1'))
+    .rejects.toThrow('xiaohongshu 浏览器表现数据采集失败：找不到小红书笔记：note-1')
   const overview = getAnalyticsOverview()
   expect(overview.records[0].source).toBe('manual_import')
   expect(overview.records[0].metrics.views).toBe(1)

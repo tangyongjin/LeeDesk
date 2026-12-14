@@ -10,7 +10,7 @@ export type BrowserAnalyticsMetric = keyof AnalyticsMetrics
 export interface BrowserAnalyticsPlatformConfig {
   contentUrlTemplate: string
   successSelector: string
-  mode?: 'douyin-manage'
+  mode?: 'douyin-manage' | 'xiaohongshu-manage'
   selectors?: Partial<Record<BrowserAnalyticsMetric, string>>
 }
 
@@ -26,6 +26,24 @@ interface DouyinReactFiber {
   key?: unknown
   return?: unknown
   memoizedProps?: { data?: unknown; item?: unknown }
+}
+
+interface XiaohongshuWorkStatistics {
+  views: string
+  comments: string
+  likes: string
+  saves: string
+  shares: string
+}
+
+interface XiaohongshuStatNode {
+  querySelector(selector: string): { textContent?: string | null } | null
+  textContent?: string | null
+}
+
+interface XiaohongshuCardNode {
+  getAttribute(name: string): string | null
+  querySelectorAll(selector: string): Iterable<XiaohongshuStatNode>
 }
 
 type BrowserAnalyticsConfig = Partial<Record<BrowserAnalyticsPlatform, BrowserAnalyticsPlatformConfig>>
@@ -68,7 +86,12 @@ export function readBrowserAnalyticsConfig(
   if (!config.successSelector?.trim()) {
     throw new Error(`浏览器表现数据配置缺少 ${platform}.successSelector`)
   }
-  const mode = config.mode === 'douyin-manage' ? config.mode : undefined
+  const mode = config.mode === 'douyin-manage' || config.mode === 'xiaohongshu-manage'
+    ? config.mode
+    : undefined
+  if (config.mode && !mode) {
+    throw new Error(`不支持的浏览器表现数据采集模式：${String(config.mode)}`)
+  }
   if (!mode) {
     if (!config.selectors || typeof config.selectors !== 'object') {
       throw new Error(`浏览器表现数据配置缺少 ${platform}.selectors`)
@@ -172,6 +195,65 @@ async function collectDouyinManageMetrics(
   return result
 }
 
+async function collectXiaohongshuManageMetrics(
+  page: Page,
+  externalContentId: string
+): Promise<Partial<AnalyticsMetrics>> {
+  const statistics = await page.evaluate<XiaohongshuWorkStatistics | null, string>((targetId) => {
+    const owner = globalThis as unknown as {
+      document?: { querySelectorAll(selector: '.note-card'): Iterable<XiaohongshuCardNode> }
+    }
+    if (!owner.document) return null
+    for (const node of owner.document.querySelectorAll('.note-card')) {
+      const raw = node.getAttribute('data-impression')
+      if (!raw) continue
+      try {
+        const parsed = JSON.parse(raw) as {
+          noteTarget?: { value?: { noteId?: unknown } }
+        }
+        const noteId = parsed?.noteTarget?.value?.noteId
+        if (String(noteId ?? '') !== targetId) continue
+
+        const values = [...node.querySelectorAll('.note-card__stat')]
+          .slice(0, 5)
+          .map((item) => item.querySelector('span')?.textContent?.trim() ?? item.textContent?.trim() ?? '')
+        if (values.length < 5 || values.some((value) => !value)) return null
+        return {
+          views: values[0] ?? '',
+          comments: values[1] ?? '',
+          likes: values[2] ?? '',
+          saves: values[3] ?? '',
+          shares: values[4] ?? ''
+        }
+      } catch {
+        continue
+      }
+    }
+    return null
+  }, externalContentId)
+
+  if (!statistics) {
+    throw new Error(`找不到小红书笔记：${externalContentId}`)
+  }
+
+  const mappings: Array<[BrowserAnalyticsMetric, keyof XiaohongshuWorkStatistics]> = [
+    ['views', 'views'],
+    ['comments', 'comments'],
+    ['likes', 'likes'],
+    ['saves', 'saves'],
+    ['shares', 'shares']
+  ]
+  const result: Partial<AnalyticsMetrics> = {}
+  for (const [metric, field] of mappings) {
+    const value = parseBrowserMetric(statistics[field])
+    if (value === null) {
+      throw new Error(`无法读取小红书笔记 ${externalContentId} 的${metric}数值`)
+    }
+    result[metric] = value
+  }
+  return result
+}
+
 export async function collectBrowserAnalyticsMetrics(
   platform: BrowserAnalyticsPlatform,
   input: { id: string; contentUrl?: string; externalContentId?: string }
@@ -191,6 +273,14 @@ export async function collectBrowserAnalyticsMetrics(
         throw new Error('douyin-manage 模式缺少 externalContentId')
       }
       return await collectDouyinManageMetrics(page, externalContentId)
+    }
+
+    if (config.mode === 'xiaohongshu-manage') {
+      const externalContentId = input.externalContentId?.trim()
+      if (!externalContentId) {
+        throw new Error('xiaohongshu-manage 模式缺少 externalContentId')
+      }
+      return await collectXiaohongshuManageMetrics(page, externalContentId)
     }
 
     const result: Partial<AnalyticsMetrics> = {}
