@@ -9,6 +9,8 @@ import type {
   CreateIdeaInput,
   CreateTopicInput,
   Inspiration,
+  LinkMetadata,
+  LinkMetadataStatus,
   Topic,
   TopicAsset,
   TopicDetail,
@@ -273,7 +275,7 @@ function getMetaContent(html: string, key: string): string {
   return decodeHtml(content)
 }
 
-export async function fetchLinkMetadata(inputUrl: string): Promise<{ url: string; title: string; summary: string }> {
+export async function fetchLinkMetadata(inputUrl: string): Promise<LinkMetadata> {
   const raw = inputUrl.trim()
   if (!raw) throw new Error('链接不能为空')
 
@@ -285,6 +287,7 @@ export async function fetchLinkMetadata(inputUrl: string): Promise<{ url: string
   }
 
   let html = ''
+  let fetched = false
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(8000),
@@ -297,6 +300,7 @@ export async function fetchLinkMetadata(inputUrl: string): Promise<{ url: string
     const contentType = response.headers.get('content-type') ?? ''
     if (response.ok && contentType.includes('text/html')) {
       html = await response.text()
+      fetched = true
     }
   } catch {
     // 网站可能反爬、超时或需要 JS 渲染，此时仍保存链接本身。
@@ -320,7 +324,8 @@ export async function fetchLinkMetadata(inputUrl: string): Promise<{ url: string
   return {
     url: url.toString(),
     title: title.slice(0, 180),
-    summary: summary.slice(0, 480)
+    summary: summary.slice(0, 480),
+    metadataStatus: fetched && summary.trim() !== '' ? 'fetched' : 'incomplete'
   }
 }
 
@@ -338,6 +343,7 @@ export async function addLink(topicId: string, inputUrl: string): Promise<TopicA
     note: '',
     url: metadata.url,
     summary: metadata.summary,
+    metadataStatus: metadata.metadataStatus,
     createdAt: now,
     updatedAt: now
   }
@@ -351,6 +357,28 @@ export async function addLink(topicId: string, inputUrl: string): Promise<TopicA
 
 export function updateAsset(assetId: string, input: UpdateAssetInput): TopicAsset {
   const asset = getAsset(assetId)
+
+  if (input.title !== undefined) {
+    if (asset.kind !== 'link') throw new Error('只有链接素材可以编辑标题')
+    const title = input.title.trim()
+    if (!title) throw new Error('链接标题不能为空')
+    asset.name = title
+  }
+
+  if (input.summary !== undefined) {
+    if (asset.kind !== 'link') throw new Error('只有链接素材可以编辑简介')
+    asset.summary = input.summary.trim()
+  }
+
+  if (input.metadataStatus !== undefined) {
+    if (asset.kind !== 'link') throw new Error('只有链接素材有抓取状态')
+    asset.metadataStatus = input.metadataStatus
+  }
+
+  if (asset.kind === 'link' && (input.title !== undefined || input.summary !== undefined)) {
+    asset.metadataStatus = 'manual'
+  }
+
   if (input.note !== undefined) asset.note = input.note
   asset.updatedAt = new Date().toISOString()
   save()

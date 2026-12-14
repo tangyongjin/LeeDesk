@@ -265,13 +265,48 @@ function App(): JSX.Element {
     }
   }
 
+  function patchDetailAsset(asset: TopicAsset): void {
+    if (!detail) return
+    setDetail({
+      ...detail,
+      assets: detail.assets.map((item) => (item.id === asset.id ? asset : item))
+    })
+  }
+
+  function linkNeedsMetadata(asset: TopicAsset): boolean {
+    return (
+      asset.kind === 'link' &&
+      asset.metadataStatus !== 'manual' &&
+      (asset.metadataStatus === 'incomplete' || !asset.summary?.trim())
+    )
+  }
+
   async function handleAssetNoteChange(asset: TopicAsset, note: string): Promise<void> {
     if (!detail || note === asset.note) return
     const updated = await api.updateAsset(asset.id, { note })
-    setDetail({
-      ...detail,
-      assets: detail.assets.map((item) => (item.id === updated.id ? updated : item))
-    })
+    patchDetailAsset(updated)
+  }
+
+  async function handleLinkTitleChange(asset: TopicAsset, title: string): Promise<void> {
+    if (!detail || title.trim() === '' || title === asset.name) return
+    try {
+      const updated = await api.updateAsset(asset.id, { title })
+      patchDetailAsset(updated)
+    } catch (error) {
+      window.alert(`保存链接标题失败：${error instanceof Error ? error.message : String(error)}`)
+      await loadDetail(asset.topicId)
+    }
+  }
+
+  async function handleLinkSummaryChange(asset: TopicAsset, summary: string): Promise<void> {
+    if (!detail || summary === (asset.summary ?? '')) return
+    try {
+      const updated = await api.updateAsset(asset.id, { summary })
+      patchDetailAsset(updated)
+    } catch (error) {
+      window.alert(`保存链接简介失败：${error instanceof Error ? error.message : String(error)}`)
+      await loadDetail(asset.topicId)
+    }
   }
 
   async function handleDeleteAsset(asset: TopicAsset): Promise<void> {
@@ -673,11 +708,43 @@ function App(): JSX.Element {
                   )}
 
                   <div className="asset-body">
-                    <h3 title={asset.name}>{asset.name}</h3>
+                    {linkNeedsMetadata(asset) && (
+                      <p className="link-warning">链接信息抓取失败或不完整，请手动补全标题 / 简介。</p>
+                    )}
 
                     {asset.kind === 'link' ? (
                       <>
-                        <p className="asset-summary">{asset.summary || '暂无简介'}</p>
+                        <input
+                          className="link-title-input"
+                          value={asset.name}
+                          title={asset.name}
+                          onBlur={(event) => void handleLinkTitleChange(asset, event.target.value)}
+                          onChange={(event) => {
+                            const nextAsset = { ...asset, name: event.target.value }
+                            setDetail({
+                              ...detail,
+                              assets: detail.assets.map((item) =>
+                                item.id === asset.id ? nextAsset : item
+                              )
+                            })
+                          }}
+                        />
+                        <textarea
+                          className="link-summary-input"
+                          value={asset.summary ?? ''}
+                          rows={3}
+                          placeholder="网页简介；抓取失败时可以手动补全……"
+                          onBlur={(event) => void handleLinkSummaryChange(asset, event.target.value)}
+                          onChange={(event) => {
+                            const nextAsset = { ...asset, summary: event.target.value }
+                            setDetail({
+                              ...detail,
+                              assets: detail.assets.map((item) =>
+                                item.id === asset.id ? nextAsset : item
+                              )
+                            })
+                          }}
+                        />
                         <button
                           className="link-button"
                           type="button"
@@ -688,6 +755,7 @@ function App(): JSX.Element {
                       </>
                     ) : (
                       <>
+                        <h3 title={asset.name}>{asset.name}</h3>
                         <p className="asset-meta">
                           {kindLabels[asset.kind]} · {formatBytes(asset.size)}
                         </p>

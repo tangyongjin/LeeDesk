@@ -490,6 +490,36 @@ textarea {
   -webkit-box-orient: vertical;
 }
 
+.link-warning {
+  background: #fff7e6;
+  border: 1px solid #f3d19e;
+  color: #a15c00;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.link-title-input {
+  font-size: 15px;
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+}
+
+.link-title-input:hover,
+.link-title-input:focus {
+  background: var(--hover);
+  border-color: var(--border);
+}
+
+.link-summary-input {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
 .asset-meta {
   color: var(--muted);
   font-size: 12px;

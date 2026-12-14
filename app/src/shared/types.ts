@@ -15,6 +15,8 @@ export type AssetKind =
 
 export type ContentKind = 'short_video' | 'podcast'
 
+export type LinkMetadataStatus = 'fetched' | 'incomplete' | 'manual'
+
 export interface Topic {
   id: string
   title: string
@@ -34,6 +36,7 @@ export interface TopicAsset {
   note: string
   url?: string
   summary?: string
+  metadataStatus?: LinkMetadataStatus
   createdAt: string
   updatedAt: string
 }
@@ -81,6 +84,9 @@ export interface UpdateTopicInput {
 
 export interface UpdateAssetInput {
   note?: string
+  title?: string
+  summary?: string
+  metadataStatus?: LinkMetadataStatus
 }
 
 export interface CreateIdeaInput {
@@ -105,6 +111,7 @@ export interface LinkMetadata {
   url: string
   title: string
   summary: string
+  metadataStatus: Exclude<LinkMetadataStatus, 'manual'>
 }
 
 // ===== 视频播客工作台 =====
