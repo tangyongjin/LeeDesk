@@ -10,7 +10,22 @@ export type BrowserAnalyticsMetric = keyof AnalyticsMetrics
 export interface BrowserAnalyticsPlatformConfig {
   contentUrlTemplate: string
   successSelector: string
-  selectors: Partial<Record<BrowserAnalyticsMetric, string>>
+  mode?: 'douyin-manage'
+  selectors?: Partial<Record<BrowserAnalyticsMetric, string>>
+}
+
+interface DouyinWorkStatistics {
+  play_count?: unknown
+  digg_count?: unknown
+  comment_count?: unknown
+  forward_count?: unknown
+  collect_count?: unknown
+}
+
+interface DouyinReactFiber {
+  key?: unknown
+  return?: unknown
+  memoizedProps?: { data?: unknown; item?: unknown }
 }
 
 type BrowserAnalyticsConfig = Partial<Record<BrowserAnalyticsPlatform, BrowserAnalyticsPlatformConfig>>
@@ -53,20 +68,29 @@ export function readBrowserAnalyticsConfig(
   if (!config.successSelector?.trim()) {
     throw new Error(`浏览器表现数据配置缺少 ${platform}.successSelector`)
   }
-  if (!config.selectors || typeof config.selectors !== 'object') {
-    throw new Error(`浏览器表现数据配置缺少 ${platform}.selectors`)
+  const mode = config.mode === 'douyin-manage' ? config.mode : undefined
+  if (!mode) {
+    if (!config.selectors || typeof config.selectors !== 'object') {
+      throw new Error(`浏览器表现数据配置缺少 ${platform}.selectors`)
+    }
+    const selectors = Object.fromEntries(
+      METRIC_KEYS.filter((key) => config.selectors?.[key]?.trim())
+        .map((key) => [key, config.selectors?.[key]?.trim()])
+    ) as Partial<Record<BrowserAnalyticsMetric, string>>
+    if (Object.keys(selectors).length === 0) {
+      throw new Error(`浏览器表现数据配置至少需要一个 ${platform}.selectors 指标选择器`)
+    }
+    return {
+      contentUrlTemplate: config.contentUrlTemplate.trim(),
+      successSelector: config.successSelector.trim(),
+      selectors
+    }
   }
-  const selectors = Object.fromEntries(
-    METRIC_KEYS.filter((key) => config.selectors?.[key]?.trim())
-      .map((key) => [key, config.selectors[key]?.trim()])
-  ) as Partial<Record<BrowserAnalyticsMetric, string>>
-  if (Object.keys(selectors).length === 0) {
-    throw new Error(`浏览器表现数据配置至少需要一个 ${platform}.selectors 指标选择器`)
-  }
+
   return {
     contentUrlTemplate: config.contentUrlTemplate.trim(),
     successSelector: config.successSelector.trim(),
-    selectors
+    mode
   }
 }
 
@@ -91,6 +115,63 @@ export function buildAnalyticsPageUrl(
     .replaceAll('{id}', encodeURIComponent(input.id))
 }
 
+async function collectDouyinManageMetrics(
+  page: Page,
+  externalContentId: string
+): Promise<Partial<AnalyticsMetrics>> {
+  const statistics = await page.evaluate<DouyinWorkStatistics | null, string>((targetId) => {
+    const owner = globalThis as unknown as {
+      document?: { querySelectorAll(selector: 'article'): Iterable<Record<string, unknown>> }
+    }
+    if (!owner.document) return null
+    for (const node of owner.document.querySelectorAll('article')) {
+      const fiberKey = Object.keys(node).find((key) => key.startsWith('__reactFiber$'))
+      if (!fiberKey) continue
+      let fiber = (node as unknown as Record<string, unknown>)[fiberKey] as DouyinReactFiber
+      for (let depth = 0; fiber && depth < 20; depth += 1) {
+        if (String(fiber.key ?? '') === targetId) {
+          const props = fiber.memoizedProps ?? {}
+          const source = (props.data ?? props.item) as { statistics?: DouyinWorkStatistics } | undefined
+          const stats = source?.statistics
+          if (!stats) return null
+          const pick = (key: keyof DouyinWorkStatistics): string =>
+            stats[key] === null || stats[key] === undefined ? '' : String(stats[key])
+          return {
+            play_count: pick('play_count'),
+            digg_count: pick('digg_count'),
+            comment_count: pick('comment_count'),
+            forward_count: pick('forward_count'),
+            collect_count: pick('collect_count')
+          }
+        }
+        fiber = fiber.return as DouyinReactFiber
+      }
+    }
+    return null
+  }, externalContentId)
+
+  if (!statistics) {
+    throw new Error(`找不到抖音作品：${externalContentId}`)
+  }
+
+  const mappings: Array<[BrowserAnalyticsMetric, keyof DouyinWorkStatistics]> = [
+    ['views', 'play_count'],
+    ['likes', 'digg_count'],
+    ['comments', 'comment_count'],
+    ['shares', 'forward_count'],
+    ['saves', 'collect_count']
+  ]
+  const result: Partial<AnalyticsMetrics> = {}
+  for (const [metric, field] of mappings) {
+    const value = parseBrowserMetric(String(statistics[field] ?? ''))
+    if (value === null) {
+      throw new Error(`无法读取抖音作品 ${externalContentId} 的${metric}数值`)
+    }
+    result[metric] = value
+  }
+  return result
+}
+
 export async function collectBrowserAnalyticsMetrics(
   platform: BrowserAnalyticsPlatform,
   input: { id: string; contentUrl?: string; externalContentId?: string }
@@ -104,9 +185,17 @@ export async function collectBrowserAnalyticsMetrics(
       timeout: 30_000
     })
 
+    if (config.mode === 'douyin-manage') {
+      const externalContentId = input.externalContentId?.trim()
+      if (!externalContentId) {
+        throw new Error('douyin-manage 模式缺少 externalContentId')
+      }
+      return await collectDouyinManageMetrics(page, externalContentId)
+    }
+
     const result: Partial<AnalyticsMetrics> = {}
     for (const key of METRIC_KEYS) {
-      const selector = config.selectors[key]
+      const selector = config.selectors?.[key]
       if (!selector) continue
       await page.waitForSelector(selector, { state: 'visible', timeout: 30_000 })
       const raw = await page.textContent(selector, { timeout: 30_000 })

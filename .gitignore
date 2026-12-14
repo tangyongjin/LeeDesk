@@ -24,3 +24,7 @@ workbench/config/
 workbench/rpa-profiles/
 workbench/generation/
 workbench/analytics/
+
+# Local RPA browser profiles
+/rpa-profiles/
+/app/rpa-profiles/

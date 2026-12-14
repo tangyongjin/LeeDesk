@@ -37,7 +37,8 @@ function createContext() {
   const page = {
     goto: vi.fn(),
     waitForSelector: vi.fn(),
-    textContent: vi.fn()
+    textContent: vi.fn(),
+    evaluate: vi.fn()
   }
   const context = {
     pages: vi.fn(() => [] as unknown[]),
@@ -57,6 +58,18 @@ function writeConfig(selectors: Record<string, string> = {
       contentUrlTemplate: 'https://platform.example/item/{externalContentId}',
       successSelector: '[data-test=ready]',
       selectors
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'analytics-rpa.json'), JSON.stringify(config))
+}
+
+function writeDouyinManageConfig(): void {
+  const config = {
+    douyin: {
+      contentUrlTemplate: 'https://creator.douyin.com/creator-micro/content/manage',
+      successSelector: '[class*=creator-work-card__metrics]',
+      mode: 'douyin-manage'
     }
   }
   fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
@@ -139,6 +152,57 @@ test('浏览器采集成功后解析数字、逗号和中文单位并按 ID 合�
   expect(updated.metrics.revenue).toBe(1234.57)
   expect(updated.metrics.comments).toBe(3)
   expect(getAnalyticsOverview().info.records).toBe(1)
+})
+
+test('抖音管理页模式按外部作品 ID 读取真实指标', async () => {
+  writeDouyinManageConfig()
+  const { page, context } = createContext()
+  page.waitForSelector.mockResolvedValue(null)
+  page.evaluate.mockResolvedValue({
+    play_count: '1,234',
+    digg_count: '56',
+    comment_count: '7',
+    forward_count: '8',
+    collect_count: '9'
+  })
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne()
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  const overview = await collectBrowserAnalyticsRecord('record-1')
+
+  expect(launchPersistentContext).toHaveBeenCalledWith(
+    path.join(workspace, 'rpa-profiles', 'douyin'),
+    expect.anything()
+  )
+  expect(page.goto).toHaveBeenCalledWith('https://creator.douyin.com/creator-micro/content/manage', {
+    waitUntil: 'domcontentloaded'
+  })
+  expect(page.evaluate).toHaveBeenCalledWith(expect.any(Function), 'content-1')
+  const updated = overview.records[0]
+  expect(updated.source).toBe('browser_rpa')
+  expect(updated.metrics.views).toBe(1234)
+  expect(updated.metrics.likes).toBe(56)
+  expect(updated.metrics.comments).toBe(7)
+  expect(updated.metrics.shares).toBe(8)
+  expect(updated.metrics.saves).toBe(9)
+  expect(updated.metrics.clicks).toBe(6)
+})
+
+test('抖音管理页找不到作品时不更新业务数据', async () => {
+  writeDouyinManageConfig()
+  const { page, context } = createContext()
+  page.waitForSelector.mockResolvedValue(null)
+  page.evaluate.mockResolvedValue(null)
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne()
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  await expect(collectBrowserAnalyticsRecord('record-1'))
+    .rejects.toThrow('douyin 浏览器表现数据采集失败：找不到抖音作品：content-1')
+  const overview = getAnalyticsOverview()
+  expect(overview.records[0].source).toBe('manual_import')
+  expect(overview.records[0].metrics.views).toBe(1)
 })
 
 test('成功确认选择器缺失时不更新业务数据', async () => {
