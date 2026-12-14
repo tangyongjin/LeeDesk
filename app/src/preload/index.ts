@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('leedesk', {
   addLink: (topicId: string, url: string) => ipcRenderer.invoke('leedesk:add-link', topicId, url),
   updateAsset: (assetId: string, input: UpdateAssetInput) => ipcRenderer.invoke('leedesk:update-asset', assetId, input),
   deleteAsset: (assetId: string) => ipcRenderer.invoke('leedesk:delete-asset', assetId),
+  getMissingAssetIds: (topicId: string) => ipcRenderer.invoke('leedesk:get-missing-asset-ids', topicId),
+  repairAsset: (assetId: string) => ipcRenderer.invoke('leedesk:repair-asset', assetId),
   revealAsset: (assetPath: string) => ipcRenderer.invoke('leedesk:reveal-asset', assetPath),
   openLink: (url: string) => ipcRenderer.invoke('leedesk:open-link', url),
 

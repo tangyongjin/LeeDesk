@@ -8,6 +8,7 @@ import {
   deleteContentOutput,
   deleteIdea,
   deleteTopic,
+  getMissingAssetIds,
   getTopicDetail,
   importClipboardImage,
   importPaths,
@@ -17,6 +18,7 @@ import {
   listTopics,
   unlinkIdeaFromTopic,
   unlinkOutputAsset,
+  repairAsset,
   updateAsset,
   updateContentOutput,
   updateIdea,
@@ -76,6 +78,15 @@ export function registerIpc(): void {
   ipcMain.handle('leedesk:add-link', (_event, topicId: string, url: string) => addLink(topicId, url))
   ipcMain.handle('leedesk:update-asset', (_event, assetId: string, input) => updateAsset(assetId, input))
   ipcMain.handle('leedesk:delete-asset', (_event, assetId: string) => deleteAsset(assetId))
+  ipcMain.handle('leedesk:get-missing-asset-ids', (_event, topicId: string) => getMissingAssetIds(topicId))
+  ipcMain.handle('leedesk:repair-asset', async (_event, assetId: string) => {
+    const result = await dialog.showOpenDialog({
+      title: '选择替换文件',
+      properties: ['openFile']
+    })
+    if (result.canceled || result.filePaths[0] === undefined) return null
+    return repairAsset(assetId, result.filePaths[0])
+  })
   ipcMain.handle('leedesk:reveal-asset', (_event, assetPath: string) => {
     shell.showItemInFolder(assetPath)
     return true

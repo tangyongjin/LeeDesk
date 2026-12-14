@@ -75,6 +75,7 @@ function App(): JSX.Element {
   const [dragActive, setDragActive] = useState(false)
   const [importingDropped, setImportingDropped] = useState(false)
   const [importingClipboard, setImportingClipboard] = useState(false)
+  const [missingAssetIds, setMissingAssetIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const dragDepth = useRef(0)
 
@@ -96,7 +97,12 @@ function App(): JSX.Element {
   }, [api])
 
   const loadDetail = useCallback(async (topicId: string) => {
-    setDetail(await api.getTopic(topicId))
+    const [nextDetail, missingIds] = await Promise.all([
+      api.getTopic(topicId),
+      api.getMissingAssetIds(topicId)
+    ])
+    setDetail(nextDetail)
+    setMissingAssetIds(new Set(missingIds))
   }, [api])
 
   useEffect(() => {
@@ -106,6 +112,7 @@ function App(): JSX.Element {
   useEffect(() => {
     if (!selectedId) {
       setDetail(null)
+      setMissingAssetIds(new Set())
       return
     }
     void loadDetail(selectedId)
@@ -141,6 +148,10 @@ function App(): JSX.Element {
     if (assetFilter === 'all') return detail.assets
     return detail.assets.filter((asset) => asset.kind === assetFilter)
   }, [detail, assetFilter])
+
+  async function refreshMissingAssets(topicId: string): Promise<void> {
+    setMissingAssetIds(new Set(await api.getMissingAssetIds(topicId)))
+  }
 
   function topicTitle(topicId: string): string {
     return topics.find((topic) => topic.id === topicId)?.title ?? '未知选题'
@@ -306,6 +317,19 @@ function App(): JSX.Element {
     } catch (error) {
       window.alert(`保存链接简介失败：${error instanceof Error ? error.message : String(error)}`)
       await loadDetail(asset.topicId)
+    }
+  }
+
+  async function handleRepairAsset(asset: TopicAsset): Promise<void> {
+    if (!detail) return
+    try {
+      const updated = await api.repairAsset(asset.id)
+      if (!updated) return
+      patchDetailAsset(updated)
+      const missingIds = await api.getMissingAssetIds(detail.topic.id)
+      setMissingAssetIds(new Set(missingIds))
+    } catch (error) {
+      window.alert(`修复素材失败：${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -658,6 +682,9 @@ function App(): JSX.Element {
             <section className="asset-toolbar">
               <h2>素材库 <span>{detail.assets.length}</span></h2>
               <div className="toolbar-actions">
+                <button type="button" onClick={() => void refreshMissingAssets(detail.topic.id)}>
+                  刷新检查
+                </button>
                 <button className="primary-button" type="button" onClick={() => void handleImport(api.importFiles)}>
                   导入文件
                 </button>
@@ -713,7 +740,9 @@ function App(): JSX.Element {
             <div className="asset-grid">
               {filteredAssets.map((asset) => (
                 <article key={asset.id} className="asset-card">
-                  {asset.kind === 'image' ? (
+                  {asset.kind === 'image' && missingAssetIds.has(asset.id) ? (
+                    <div className="asset-preview placeholder missing">⚠️ 文件缺失</div>
+                  ) : asset.kind === 'image' ? (
                     <div className="asset-preview">
                       <img src={assetUrl(asset.path)} alt={asset.name} />
                     </div>
@@ -726,6 +755,10 @@ function App(): JSX.Element {
                   <div className="asset-body">
                     {linkNeedsMetadata(asset) && (
                       <p className="link-warning">链接信息抓取失败或不完整，请手动补全标题 / 简介。</p>
+                    )}
+
+                    {asset.kind !== 'link' && missingAssetIds.has(asset.id) && (
+                      <p className="asset-warning">本地文件缺失，可选择已移动或重命名后的文件修复记录。</p>
                     )}
 
                     {asset.kind === 'link' ? (
@@ -799,9 +832,16 @@ function App(): JSX.Element {
                       {asset.kind === 'link' ? (
                         <span className="asset-tag">链接素材</span>
                       ) : (
-                        <button type="button" onClick={() => void api.revealAsset(asset.path)}>
-                          打开位置
-                        </button>
+                        <div className="local-asset-actions">
+                          {missingAssetIds.has(asset.id) && (
+                            <button type="button" onClick={() => void handleRepairAsset(asset)}>
+                              选择文件修复
+                            </button>
+                          )}
+                          <button type="button" onClick={() => void api.revealAsset(asset.path)}>
+                            打开位置
+                          </button>
+                        </div>
                       )}
                       <button type="button" onClick={() => void handleDeleteAsset(asset)}>
                         删除记录

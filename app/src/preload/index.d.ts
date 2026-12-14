@@ -31,6 +31,8 @@ export interface LeeDeskAPI {
   addLink: (topicId: string, url: string) => Promise<TopicAsset>
   updateAsset: (assetId: string, input: UpdateAssetInput) => Promise<TopicAsset>
   deleteAsset: (assetId: string) => Promise<void>
+  getMissingAssetIds: (topicId: string) => Promise<string[]>
+  repairAsset: (assetId: string) => Promise<TopicAsset | null>
   revealAsset: (assetPath: string) => Promise<boolean>
   openLink: (url: string) => Promise<boolean>
 

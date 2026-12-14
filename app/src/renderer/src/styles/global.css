@@ -490,6 +490,23 @@ textarea {
   -webkit-box-orient: vertical;
 }
 
+.asset-warning {
+  background: #fff1f0;
+  border: 1px solid #ffa39e;
+  color: #a8071a;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.asset-preview.placeholder.missing {
+  color: #a8071a;
+  font-size: 14px;
+  padding: 0 12px;
+  text-align: center;
+}
+
 .link-warning {
   background: #fff7e6;
   border: 1px solid #f3d19e;
@@ -554,6 +571,11 @@ textarea {
 .asset-actions button {
   font-size: 12px;
   padding: 6px 8px;
+}
+
+.local-asset-actions {
+  display: flex;
+  gap: 6px;
 }
 
 .asset-tag {

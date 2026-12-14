@@ -388,6 +388,37 @@ export function updateAsset(assetId: string, input: UpdateAssetInput): TopicAsse
   return asset
 }
 
+export function getMissingAssetIds(topicId: string): string[] {
+  getTopic(topicId)
+  return state.assets
+    .filter((asset) => (
+      asset.topicId === topicId &&
+      asset.kind !== 'link' &&
+      asset.path.trim() !== '' &&
+      !fs.existsSync(asset.path)
+    ))
+    .map((asset) => asset.id)
+}
+
+export function repairAsset(assetId: string, inputPath: string): TopicAsset {
+  const asset = getAsset(assetId)
+  if (asset.kind === 'link') throw new Error('链接素材没有本地文件，不需要修复')
+
+  const filePath = path.resolve(inputPath)
+  if (!fs.existsSync(filePath)) throw new Error(`替换文件不存在：${filePath}`)
+
+  const stat = fs.statSync(filePath)
+  if (!stat.isFile()) throw new Error('修复路径必须是本地文件')
+
+  asset.path = filePath
+  asset.name = path.basename(filePath)
+  asset.size = stat.size
+  asset.kind = getAssetKind(filePath)
+  asset.updatedAt = new Date().toISOString()
+  save()
+  return asset
+}
+
 export function deleteAsset(assetId: string): void {
   getAsset(assetId)
   state.assets = state.assets.filter((asset) => asset.id !== assetId)
