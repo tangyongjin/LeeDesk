@@ -3,6 +3,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerIpc } from './ipc'
 import { getWorkspaceInfo, setTasksChangedHandler } from './workbench'
+import { registerPublishAdapter } from './publish'
+import { createWeChatServiceAdapter } from './publish/adapters/wechat'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -75,6 +77,7 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(() => {
   registerAssetProtocol()
+  registerPublishAdapter('fuwuhao', createWeChatServiceAdapter())
   registerIpc()
   const win = createWindow()
   const trayIcon = nativeImage.createFromDataURL(

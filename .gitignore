@@ -19,3 +19,5 @@ workbench/output/
 
 # macOS
 .DS_Store
+workbench/publish/
+workbench/config/

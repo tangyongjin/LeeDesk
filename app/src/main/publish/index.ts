@@ -10,6 +10,7 @@ import type {
   WbPlatform
 } from '../../shared/types'
 import { emptyWbCopy } from '../../shared/types'
+import { getWeChatConfig } from './adapters/wechat'
 
 const PLATFORMS: WbPlatform[] = ['douyin', 'xiaohongshu', 'shipinhao', 'fuwuhao']
 
@@ -305,6 +306,22 @@ export function getPublishWorkspaceInfo(): { workspace: string; packagesFile: st
     packagesFile: getPackagesFile(),
     count: packages.length
   }
+}
+
+export interface PublishChannelInfo {
+  platform: WbPlatform
+  channel: 'wechat_service_api' | 'browser_rpa'
+  implemented: boolean
+  configured: boolean
+}
+
+export function getPublishChannelInfo(): PublishChannelInfo[] {
+  return PLATFORMS.map((platform) => ({
+    platform,
+    channel: platform === 'fuwuhao' ? 'wechat_service_api' : 'browser_rpa',
+    implemented: platform === 'fuwuhao',
+    configured: platform === 'fuwuhao' ? Boolean(getWeChatConfig()) : false
+  }))
 }
 
 export function resetPublishStateForTests(): void {

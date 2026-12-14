@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type {
+  PublishChannelInfo,
   PublishPackage,
   WbClip,
   WbCopy,
@@ -547,6 +548,7 @@ export default function Workbench(): JSX.Element {
   const [workspace, setWorkspace] = useState<WbWorkspaceInfo | null>(null)
   const [publishPackages, setPublishPackages] = useState<PublishPackage[]>([])
   const [publishScanning, setPublishScanning] = useState(false)
+  const [publishChannels, setPublishChannels] = useState<PublishChannelInfo[]>([])
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -568,6 +570,10 @@ export default function Workbench(): JSX.Element {
     setPublishPackages(await api.wbListPublishPackages())
   }, [api])
 
+  const reloadPublishChannels = useCallback(async () => {
+    setPublishChannels(await api.wbPublishChannels())
+  }, [api])
+
   useEffect(() => {
     void reloadTasks()
     return api.wbSubscribe(() => { void reloadTasks() })
@@ -577,8 +583,11 @@ export default function Workbench(): JSX.Element {
     if (view === 'materials') void reloadMaterials()
     if (view === 'outputs') void reloadOutputs()
     if (view === 'settings') void reloadWorkspace()
-    if (view === 'publish') void reloadPublishPackages()
-  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages])
+    if (view === 'publish') {
+      void reloadPublishPackages()
+      void reloadPublishChannels()
+    }
+  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels])
 
   const create = async (): Promise<void> => {
     setCreating(true)
@@ -757,8 +766,15 @@ export default function Workbench(): JSX.Element {
                   {platformMeta.map((platform) => (
                     <article key={platform.key} className="wb-channel">
                       <h3>{platform.label}</h3>
-                      <p>{platform.key === 'fuwuhao' ? '官方 API · 基础就绪' : '浏览器 RPA · 基础就绪'}</p>
-                      <span className="wb-status wb-status-pending">未接实际通道</span>
+                      <p>{platform.key === 'fuwuhao' ? '官方 API' : '浏览器 RPA'}</p>
+                      {(() => {
+                        const info = publishChannels.find((item) => item.platform === platform.key)
+                        if (!info) return <span className="wb-status wb-status-pending">读取中</span>
+                        if (!info.implemented) return <span className="wb-status wb-status-pending">适配器未接入</span>
+                        return info.configured
+                          ? <span className="wb-status wb-status-succeeded">凭据已配置</span>
+                          : <span className="wb-status wb-status-failed">凭据未配置</span>
+                      })()}
                     </article>
                   ))}
                 </div>

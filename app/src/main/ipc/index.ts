@@ -42,6 +42,7 @@ import {
   startMaster
 } from '../workbench'
 import {
+  getPublishChannelInfo,
   listPublishPackages,
   publishPackage,
   scanPublishPackages
@@ -188,6 +189,7 @@ export function registerIpc(): void {
   // ===== 二期发布基础 =====
   ipcMain.handle('publish:list', () => listPublishPackages())
   ipcMain.handle('publish:scan', () => scanPublishPackages())
+  ipcMain.handle('publish:channels', () => getPublishChannelInfo())
   ipcMain.handle('publish:start', (_event, packageId: string, platforms: WbPlatform[]) => {
     return publishPackage(packageId, platforms)
   })

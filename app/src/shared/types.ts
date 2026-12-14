@@ -218,6 +218,13 @@ export interface PublishChannelState {
   completedAt?: string
 }
 
+export interface PublishChannelInfo {
+  platform: WbPlatform
+  channel: PublishChannel
+  implemented: boolean
+  configured: boolean
+}
+
 export interface PublishPackage {
   id: string
   taskId?: string

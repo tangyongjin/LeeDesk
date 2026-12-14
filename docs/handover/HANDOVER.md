@@ -7,8 +7,22 @@
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 - 核心文件流程已接入 Vitest，`cd app && npm test` 可自动回归，不启动完整 Electron UI。
-- 二期发布基础架构已落地：确认包可转成发布包并按四平台状态流转；真实服务号 API / RPA 尚未接入。
+- 二期发布基础架构与服务号官方 API 适配器已落地；三平台 RPA、生成增强、数据运营尚未接入。
 ## 已完成
+### 015 微信服务号官方 API 适配器（2026-12-14）
+- 支持从 `workbench/config/service-account.json` 或环境变量读取服务号 `appId` / `appSecret`
+- 支持 `WECHAT_API_BASE` 与配置文件自定义 API 地址，默认微信官方地址
+- 实现 access token 获取与短期缓存
+- 发布流程：检查成片 → 准备封面 → 上传永久封面 → 上传视频素材 → 创建草稿 → 提交发布
+- 若任务目录没有封面，自动生成 1200×630 占位封面；优先读取 `cover.png / cover.jpg / cover.jpeg`
+- 微信 API 错误转为简洁失败摘要，不沉淀完整日志
+- 服务号适配器已注册；三平台 RPA 仍未注册
+- UI 显示服务号凭据是否已配置
+- 未配置凭据时不请求微信 API
+- mock fetch 测试覆盖成功链路、API 错误转换、未配置安全失败
+- `npm test`、`npm run typecheck` 与 `npm run build` 通过
+- 注意：真实微信调用尚未联网验证，正式启用需配置认证服务号并确认 IP 白名单
+
 ### 014 二期发布基础架构（2026-12-14）
 - 确认任务 manifest 增加稳定 `taskId`
 - 新增发布持久化文件 `workbench/publish/packages.json`

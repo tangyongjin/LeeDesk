@@ -11,6 +11,7 @@ import type {
   UpdateContentInput,
   UpdateIdeaInput,
   UpdateTopicInput,
+  PublishChannelInfo,
   PublishPackage,
   WbClip,
   WbCopy,
@@ -71,6 +72,7 @@ export interface LeeDeskAPI {
   wbReveal: (dirPath: string) => Promise<boolean>
   wbListPublishPackages: () => Promise<PublishPackage[]>
   wbScanPublishPackages: () => Promise<PublishPackage[]>
+  wbPublishChannels: () => Promise<PublishChannelInfo[]>
   wbPublishPackage: (packageId: string, platforms: WbPlatform[]) => Promise<PublishPackage>
   wbSubscribe: (cb: () => void) => () => void
 }
