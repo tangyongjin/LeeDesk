@@ -118,6 +118,54 @@ export interface LinkMetadata {
 }
 
 // ===== 视频播客工作台 =====
+export type GenerationAssetKind = 'digital_human' | 'broll' | 'presenter'
+
+export type GenerationMode = 'digital_human' | 'broll' | 'presenter'
+
+export interface GenerationAsset {
+  id: string
+  kind: GenerationAssetKind
+  name: string
+  path: string
+  originalSource: string
+  license: string
+  tags: string[]
+  authorized: boolean
+  createdAt: string
+}
+
+export interface GenerationRun {
+  id: string
+  taskId: string
+  taskName: string
+  mode: GenerationMode
+  outputPath: string
+  sourcePath: string
+  assetIds: string[]
+  status: 'succeeded' | 'failed'
+  message?: string
+  createdAt: string
+}
+
+export interface GenerationWorkspaceInfo {
+  workspace: string
+  registryFile: string
+  assetsDir: string
+  assets: number
+  runs: number
+}
+
+export interface GenerationRunInput {
+  taskId: string
+  taskName: string
+  taskDir: string
+  sourcePath: string
+  audioPath?: string
+  textPrompt?: string
+  mode: GenerationMode
+  assetIds: string[]
+}
+
 
 export type WbStepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
 

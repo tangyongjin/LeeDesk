@@ -11,6 +11,10 @@ import type {
   UpdateContentInput,
   UpdateIdeaInput,
   UpdateTopicInput,
+  GenerationAsset,
+  GenerationAssetKind,
+  GenerationRun,
+  GenerationRunInput,
   PublishChannelInfo,
   PublishPackage,
   WbClip,
@@ -70,6 +74,20 @@ export interface LeeDeskAPI {
   wbConfirm: (taskId: string) => Promise<boolean>
   wbReadTranscript: (taskId: string) => Promise<string>
   wbReveal: (dirPath: string) => Promise<boolean>
+  wbListGenerationAssets: () => Promise<GenerationAsset[]>
+  wbListGenerationRuns: () => Promise<GenerationRun[]>
+  wbGenerationInfo: () => Promise<{ workspace: string; assets: number; runs: number }>
+  wbImportGenerationAsset: (input: {
+    kind: GenerationAssetKind
+    name?: string
+    source: string
+    license: string
+    tags?: string[]
+    authorized?: boolean
+  }) => Promise<GenerationAsset | null>
+  wbDeleteGenerationAsset: (assetId: string) => Promise<boolean>
+  wbCreateGenerationRun: (input: GenerationRunInput) => Promise<GenerationRun>
+  wbRevealGenerationRun: (runId: string) => Promise<boolean>
   wbListPublishPackages: () => Promise<PublishPackage[]>
   wbScanPublishPackages: () => Promise<PublishPackage[]>
   wbPublishChannels: () => Promise<PublishChannelInfo[]>

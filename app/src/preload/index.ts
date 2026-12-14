@@ -8,7 +8,12 @@ import type {
   UpdateIdeaInput,
   UpdateTopicInput
 } from '../shared/types'
-import type { WbClip, WbCopy, WbPlatform, PublishPackage, PublishChannelInfo } from '../shared/types'
+import type {
+  GenerationAsset,
+  GenerationAssetKind,
+  GenerationRun,
+  GenerationRunInput,
+  WbClip, WbCopy, WbPlatform, PublishPackage, PublishChannelInfo } from '../shared/types'
 
 contextBridge.exposeInMainWorld('leedesk', {
   listTopics: () => ipcRenderer.invoke('leedesk:list-topics'),
@@ -58,6 +63,24 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbConfirm: (taskId: string) => ipcRenderer.invoke('wb:confirm', taskId),
   wbReadTranscript: (taskId: string) => ipcRenderer.invoke('wb:read-transcript', taskId),
   wbReveal: (dirPath: string) => ipcRenderer.invoke('wb:reveal', dirPath),
+  wbListGenerationAssets: (): Promise<GenerationAsset[]> => ipcRenderer.invoke('generation:list-assets'),
+  wbListGenerationRuns: (): Promise<GenerationRun[]> => ipcRenderer.invoke('generation:list-runs'),
+  wbGenerationInfo: (): Promise<{ workspace: string; assets: number; runs: number }> =>
+    ipcRenderer.invoke('generation:info'),
+  wbImportGenerationAsset: (input: {
+    kind: GenerationAssetKind
+    name?: string
+    source: string
+    license: string
+    tags?: string[]
+    authorized?: boolean
+  }): Promise<GenerationAsset | null> => ipcRenderer.invoke('generation:import-asset', input),
+  wbDeleteGenerationAsset: (assetId: string): Promise<boolean> =>
+    ipcRenderer.invoke('generation:delete-asset', assetId),
+  wbCreateGenerationRun: (input: GenerationRunInput): Promise<GenerationRun> =>
+    ipcRenderer.invoke('generation:create', input),
+  wbRevealGenerationRun: (runId: string): Promise<boolean> =>
+    ipcRenderer.invoke('generation:reveal-run', runId),
   wbListPublishPackages: (): Promise<PublishPackage[]> => ipcRenderer.invoke('publish:list'),
   wbScanPublishPackages: (): Promise<PublishPackage[]> => ipcRenderer.invoke('publish:scan'),
   wbPublishChannels: (): Promise<PublishChannelInfo[]> => ipcRenderer.invoke('publish:channels'),

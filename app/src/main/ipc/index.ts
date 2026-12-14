@@ -25,6 +25,14 @@ import {
   updateTopic
 } from '../db/store'
 import {
+  createGenerationRun,
+  deleteGenerationAsset,
+  getGenerationWorkspaceInfo,
+  importGenerationAsset,
+  listGenerationAssets,
+  listGenerationRuns
+} from '../generation'
+import {
   confirmTask,
   createTask,
   genDrafts,
@@ -47,7 +55,7 @@ import {
   publishPackage,
   scanPublishPackages
 } from '../publish'
-import type { WbClip, WbCopy, WbPlatform } from '../../shared/types'
+import type { GenerationAssetKind, WbClip, WbCopy, WbPlatform } from '../../shared/types'
 
 export function registerIpc(): void {
   ipcMain.handle('leedesk:list-topics', () => listTopics())
@@ -183,6 +191,41 @@ export function registerIpc(): void {
 
   ipcMain.handle('wb:reveal', (_event, dirPath: string) => {
     shell.openPath(dirPath)
+    return true
+  })
+
+  // ===== 生成增强 =====
+  ipcMain.handle('generation:list-assets', () => listGenerationAssets())
+  ipcMain.handle('generation:list-runs', () => listGenerationRuns())
+  ipcMain.handle('generation:info', () => getGenerationWorkspaceInfo())
+  ipcMain.handle('generation:import-asset', async (_event, input) => {
+    const kind = input?.kind as GenerationAssetKind
+    const result = await dialog.showOpenDialog({
+      title: kind === 'presenter' ? '选择真人出镜素材' : '选择生成素材',
+      properties: ['openFile'],
+      filters: [
+        { name: '图片 / 视频 / 音频', extensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'mkv', 'webm', 'm4v', 'avi'] }
+      ]
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    return importGenerationAsset({
+      sourcePath: result.filePaths[0],
+      kind,
+      name: input?.name,
+      source: input?.source,
+      license: input?.license,
+      tags: Array.isArray(input?.tags) ? input.tags : String(input?.tags ?? '').split(/[,，#\s]+/).filter(Boolean),
+      authorized: input?.authorized === true
+    })
+  })
+  ipcMain.handle('generation:delete-asset', (_event, assetId: string) => {
+    deleteGenerationAsset(assetId)
+    return true
+  })
+  ipcMain.handle('generation:create', (_event, input) => createGenerationRun(input))
+  ipcMain.handle('generation:reveal-run', async (_event, runId: string) => {
+    const run = listGenerationRuns().find((item) => item.id === runId)
+    if (run) await shell.openPath(run.outputPath)
     return true
   })
 

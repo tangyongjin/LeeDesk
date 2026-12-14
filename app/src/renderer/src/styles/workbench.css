@@ -1,0 +1,10 @@
+
+.wb-generation { display: grid; gap: 16px; }
+.wb-generation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.wb-generate-form { display: grid; gap: 10px; border: 1px solid var(--wb-border); border-radius: 10px; padding: 14px; background: var(--wb-panel); }
+.wb-generate-form h4 { margin: 0; }
+.wb-generate-form .wb-consent { display: flex; gap: 8px; align-items: center; color: var(--wb-muted); font-size: 12px; }
+.wb-generation-list { border-top: 1px solid var(--wb-border); padding-top: 12px; display: grid; gap: 8px; }
+.wb-generation-list h4 { margin: 0; }
+.wb-generation-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--wb-border); }
+.wb-generation-item small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }

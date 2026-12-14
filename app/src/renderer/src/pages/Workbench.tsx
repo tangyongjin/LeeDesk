@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type {
+  GenerationAsset,
+  GenerationAssetKind,
+  GenerationMode,
+  GenerationRun,
   PublishChannelInfo,
   PublishPackage,
   WbClip,
@@ -162,8 +166,22 @@ function TaskCard(props: {
   const [showTranscript, setShowTranscript] = useState(false)
   const [clips, setClips] = useState<WbClip[]>(task.clips)
   const [copy, setCopy] = useState<WbCopy>(task.copy)
-  const [clipTab, setClipTab] = useState<'clips' | 'copy'>('clips')
+  const [clipTab, setClipTab] = useState<'clips' | 'copy' | 'generation'>('clips')
+  const [generationAssets, setGenerationAssets] = useState<GenerationAsset[]>([])
+  const [generationRuns, setGenerationRuns] = useState<GenerationRun[]>([])
+  const [assetKind, setAssetKind] = useState<GenerationAssetKind>('broll')
+  const [assetName, setAssetName] = useState('')
+  const [assetSource, setAssetSource] = useState('')
+  const [assetLicense, setAssetLicense] = useState('')
+  const [assetTags, setAssetTags] = useState('')
+  const [assetAuthorized, setAssetAuthorized] = useState(false)
+  const [mode, setMode] = useState<GenerationMode>('broll')
+  const [selectedAssetId, setSelectedAssetId] = useState('')
+  const [textPrompt, setTextPrompt] = useState('')
+  const [generationBusy, setGenerationBusy] = useState(false)
+  const [generationError, setGenerationError] = useState<string | null>(null)
   const masterPath = task.masterPath ?? (task.hasVideo ? task.sourcePath : '')
+  const [generationSource, setGenerationSource] = useState(masterPath)
 
   useEffect(() => {
     setClips(task.clips)
@@ -178,6 +196,15 @@ function TaskCard(props: {
     }
     setShowTranscript(!showTranscript)
   }
+
+  const reloadGeneration = async (): Promise<void> => {
+    setGenerationAssets(await api.wbListGenerationAssets())
+    setGenerationRuns(await api.wbListGenerationRuns())
+  }
+
+  useEffect(() => {
+    if (clipTab === 'generation') void reloadGeneration()
+  }, [clipTab])
 
   const addClip = (): void => {
     const duration = 60
@@ -320,6 +347,141 @@ function TaskCard(props: {
                   四平台文案
                 </button>
               </div>
+
+              {clipTab === 'generation' && (
+                <section className="wb-generation">
+                  <div className="wb-generation-grid">
+                    <form
+                      className="wb-generate-form"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        if (generationBusy) return
+                        setGenerationBusy(true)
+                        setGenerationError(null)
+                        void api.wbImportGenerationAsset({
+                          kind: assetKind,
+                          name: assetName,
+                          source: assetSource,
+                          license: assetLicense,
+                          tags: assetTags.split(/[,，#\s]+/).filter(Boolean),
+                          authorized: assetAuthorized
+                        }).then((result: GenerationAsset | null) => {
+                          if (result) {
+                            setAssetName('')
+                            setAssetSource('')
+                            setAssetLicense('')
+                            setAssetTags('')
+                            setAssetAuthorized(false)
+                            return reloadGeneration()
+                          }
+                          return undefined
+                        }).catch((error: unknown) => {
+                          setGenerationError(error instanceof Error ? error.message : String(error))
+                        }).finally(() => setGenerationBusy(false))
+                      }}
+                    >
+                      <h4>登记授权素材</h4>
+                      <select value={assetKind} onChange={(e) => setAssetKind(e.target.value as GenerationAssetKind)}>
+                        <option value="digital_human">数字人形象</option>
+                        <option value="broll">AI / 本地 B-roll</option>
+                        <option value="presenter">真人出镜素材</option>
+                      </select>
+                      <input value={assetName} onChange={(e) => setAssetName(e.target.value)} placeholder="素材名称" required />
+                      <input value={assetSource} onChange={(e) => setAssetSource(e.target.value)} placeholder="来源（如自摄 / 已购版权 / 自有形象）" required />
+                      <input value={assetLicense} onChange={(e) => setAssetLicense(e.target.value)} placeholder="授权 / 许可说明" required />
+                      <input value={assetTags} onChange={(e) => setAssetTags(e.target.value)} placeholder="匹配标签，逗号分隔" />
+                      {assetKind === 'presenter' && (
+                        <label className="wb-consent">
+                          <input type="checkbox" checked={assetAuthorized} onChange={(e) => setAssetAuthorized(e.target.checked)} required />
+                          我已取得该真人形象的肖像授权
+                        </label>
+                      )}
+                      <button type="submit" disabled={generationBusy}>选择文件并登记</button>
+                    </form>
+
+                    <form
+                      className="wb-generate-form"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        if (!generationSource || !selectedAssetId) return
+                        if (generationBusy) return
+                        setGenerationBusy(true)
+                        setGenerationError(null)
+                        void api.wbCreateGenerationRun({
+                          taskId: task.id,
+                          taskName: task.name,
+                          taskDir: task.dir,
+                          sourcePath: generationSource,
+                          mode,
+                          assetIds: [selectedAssetId],
+                          textPrompt
+                        }).then(() => reloadGeneration()).catch((error: unknown) => {
+                          setGenerationError(error instanceof Error ? error.message : String(error))
+                        }).finally(() => setGenerationBusy(false))
+                      }}
+                    >
+                      <h4>发起生成增强</h4>
+                      <select value={mode} onChange={(e) => setMode(e.target.value as GenerationMode)}>
+                        <option value="digital_human">数字人播报</option>
+                        <option value="broll">B-roll 画面补充</option>
+                        <option value="presenter">真人出镜合成</option>
+                      </select>
+                      <select value={generationSource ?? ''} onChange={(e) => setGenerationSource(e.target.value)}>
+                        <option value="">选择源片 / 音频</option>
+                        {clips.filter((clip) => clip.file).map((clip) => (
+                          <option key={clip.index} value={clip.file ?? ''}>切片：{clip.title}</option>
+                        ))}
+                        {masterPath && <option value={masterPath}>成片 / 源素材</option>}
+                      </select>
+                      <select value={selectedAssetId} onChange={(e) => setSelectedAssetId(e.target.value)}>
+                        <option value="">选择登记素材</option>
+                        {generationAssets.filter((asset) => asset.kind === mode).map((asset) => (
+                          <option key={asset.id} value={asset.id}>{asset.name}</option>
+                        ))}
+                      </select>
+                      {mode === 'digital_human' && (
+                        <input value={textPrompt} onChange={(e) => setTextPrompt(e.target.value)} placeholder="数字人播报提示（当前使用源音频）" />
+                      )}
+                      <button type="submit" disabled={generationBusy || !generationSource || !selectedAssetId}>
+                        {generationBusy ? '生成中…' : '开始合成（带 AI 标识）'}
+                      </button>
+                      <small className="wb-hint">输出到任务目录 generation/；数字人与 B-roll 强制显著标识，真人需肖像授权。</small>
+                    </form>
+                  </div>
+
+                  {generationError && <div className="wb-error">{generationError}</div>}
+
+                  <div className="wb-generation-list">
+                    <h4>素材登记（{generationAssets.length}）</h4>
+                    {generationAssets.length === 0 && <p className="wb-hint">还没有登记素材。</p>}
+                    {generationAssets.map((asset) => (
+                      <div key={asset.id} className="wb-generation-item">
+                        <div>
+                          <strong>{asset.name}</strong>
+                          <small>{asset.kind} · 来源：{asset.originalSource} · 授权：{asset.license}</small>
+                        </div>
+                        <button type="button" onClick={() => void api.wbDeleteGenerationAsset(asset.id).then(() => reloadGeneration())}>删除</button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="wb-generation-list">
+                    <h4>生成产物（{generationRuns.length}）</h4>
+                    {generationRuns.length === 0 && <p className="wb-hint">还没有生成产物。</p>}
+                    {generationRuns.map((run) => (
+                      <div key={run.id} className="wb-generation-item">
+                        <div>
+                          <strong>{run.mode} · {run.status === 'succeeded' ? '成功' : '失败'}</strong>
+                          <small>{run.message ?? run.outputPath}</small>
+                        </div>
+                        {run.status === 'succeeded' && (
+                          <button type="button" onClick={() => void api.wbRevealGenerationRun(run.id)}>打开</button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {clipTab === 'clips' && (
                 <section className="wb-clips">
