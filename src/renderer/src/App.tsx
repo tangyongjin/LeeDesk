@@ -57,7 +57,7 @@ function assetUrl(assetPath: string): string {
 type View = 'ideas' | 'topics' | 'workbench'
 
 function App(): JSX.Element {
-  const [view, setView] = useState<View>('topics')
+  const [view, setView] = useState<View>('workbench')
   const [topics, setTopics] = useState<Topic[]>([])
   const [ideas, setIdeas] = useState<Inspiration[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)

@@ -8,3 +8,7 @@ data/leedesk.json
 # 工作台素材与产物（大文件不入库）
 workbench/inbox/
 workbench/output/
+
+# macOS 元数据
+.DS_Store
+workbench/.DS_Store

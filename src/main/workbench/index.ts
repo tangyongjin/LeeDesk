@@ -1,4 +1,4 @@
-import { BrowserWindow, app } from 'electron'
+import { BrowserWindow, Notification, app } from 'electron'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,7 +7,11 @@ import { randomUUID } from 'node:crypto'
 import type {
   WbClip,
   WbCopy,
+  WbOutputFile,
+  WbOutputGroup,
   WbStep,
+  WbMaterialFile,
+  WbWorkspaceInfo,
   WorkbenchTask
 } from '../../shared/types'
 import { emptyWbCopy } from '../../shared/types'
@@ -31,6 +35,7 @@ const PLATFORMS: Array<{ key: keyof WbCopy; label: string; file: string }> = [
 ]
 
 let tasks: WorkbenchTask[] = []
+let tasksChangedHandler: (() => void) | null = null
 
 // ---------- 持久化 ----------
 
@@ -52,6 +57,7 @@ function notify(): void {
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send('wb:tasks-updated')
   }
+  tasksChangedHandler?.()
 }
 
 function touch(task: WorkbenchTask): void {
@@ -168,6 +174,110 @@ function clipLog(text: string, limit = 1500): string {
   return text.length > limit ? `…${text.slice(-limit)}` : text
 }
 
+function notifyReady(task: WorkbenchTask): void {
+  if (Notification.isSupported()) {
+    new Notification({
+      title: 'LeeDesk 待确认',
+      body: `${task.name} 已完成处理，请在工作台确认切片与文案`
+    }).show()
+  }
+}
+
+function notifyFailed(task: WorkbenchTask, label: string): void {
+  if (Notification.isSupported()) {
+    new Notification({
+      title: 'LeeDesk 处理失败',
+      body: `${task.name} · ${label}，请查看可定位原因`
+    }).show()
+  }
+}
+
+function textSnippet(text: string, limit = 70): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  return clean.length > limit ? `${clean.slice(0, limit)}…` : clean
+}
+
+function generateCandidates(task: WorkbenchTask): void {
+  if (!task.transcriptPath || !fs.existsSync(task.transcriptPath)) return
+
+  try {
+    const transcript = JSON.parse(
+      fs.readFileSync(task.transcriptPath, 'utf-8')
+    ) as {
+      duration?: number
+      segments?: Array<{ start: number; end: number; text: string }>
+    }
+    const segments = transcript.segments ?? []
+    const duration = transcript.duration
+      ? Number(transcript.duration)
+      : segments.reduce((max, seg) => Math.max(max, seg.end), 0)
+    if (segments.length === 0 || duration <= 0) return
+
+    const cfg = readConfig()
+    const count = 3
+    const minS = cfg && cfg.clips ? Number(cfg.clips.min_s ?? 30) : 30
+    const maxS = cfg && cfg.clips ? Number(cfg.clips.max_s ?? 90) : 90
+    const candidates: WbClip[] = []
+
+    for (let i = 0; i < count; i += 1) {
+      const target = duration * (i + 1) / (count + 1)
+      const seed = segments.reduce((best, seg) =>
+        Math.abs((seg.start + seg.end) / 2 - target)
+          < Math.abs((best.start + best.end) / 2 - target)
+          ? seg
+          : best
+      , segments[0])
+      const window = Math.min(maxS, Math.max(minS, seed.end - seed.start || minS))
+      const start = Math.max(0, Math.min(seed.start, duration - window))
+      const end = Math.min(duration, start + window)
+      const body = segments
+        .filter((seg) => seg.end > start && seg.start < end)
+        .map((seg) => seg.text)
+        .join('')
+      candidates.push({
+        index: i + 1,
+        title: `高光片段${i + 1}`,
+        start: Math.round(start * 10) / 10,
+        end: Math.round(end * 10) / 10,
+        reason: textSnippet(body, 70)
+      })
+    }
+
+    task.clips = candidates
+    const allText = segments.map((seg) => seg.text).join(' ').replace(/\s+/g, ' ').trim()
+    const firstText = textSnippet(allText, 90)
+    task.copy = {
+      douyin: {
+        title: firstText,
+        body: allText.slice(0, 180),
+        tags: '#播客 #知识分享 #高光',
+        cover: '值得反复听的高光片段'
+      },
+      xiaohongshu: {
+        title: firstText,
+        body: `这期播客里最值得记住的几点：\n\n1. ${textSnippet(allText, 50)}\n2. 观点清晰，适合边听边记录\n3. 保存下来，反复看`,
+        tags: '#播客笔记 #成长思考 #知识分享',
+        cover: '播客高光笔记'
+      },
+      shipinhao: {
+        title: firstText,
+        body: `本期高光：${textSnippet(allText, 120)}\n完整内容值得一听。`,
+        tags: '#播客 #视频号',
+        cover: '本期高光'
+      },
+      fuwuhao: {
+        title: firstText,
+        body: `【本期要点】\n${allText.slice(0, 500)}\n\n完整播客与切片已整理在工作台。`,
+        tags: '#播客',
+        cover: '本期播客'
+      }
+    }
+    saveCopy(task, task.copy)
+  } catch {
+    task.clips = []
+  }
+}
+
 // ---------- 各步骤 ----------
 
 export function startTranscribe(task: WorkbenchTask): void {
@@ -183,6 +293,7 @@ export function startTranscribe(task: WorkbenchTask): void {
       t.steps.transcribe = step('failed', clipLog(r.stderr))
       t.status = 'failed'
       touch(t)
+      notifyFailed(t, '转写')
       return
     }
     const out = lastJsonLine(r.stdout)
@@ -191,11 +302,13 @@ export function startTranscribe(task: WorkbenchTask): void {
 
     if (t.hasVideo) {
       t.steps.master = step('skipped', '视频素材不处理播客正片')
+      generateCandidates(t)
       t.status = 'ready'
+      touch(t)
+      notifyReady(t)
     } else {
       startMaster(t)
     }
-    touch(t)
     void out
   })
 }
@@ -219,18 +332,26 @@ export function startMaster(task: WorkbenchTask): void {
       t.steps.master = step('failed', clipLog(r.stderr))
       t.status = 'failed'
       touch(t)
+      notifyFailed(t, '播客正片')
       return
     }
     t.masterPath = path.join(t.dir, 'podcast_master.mp3')
     t.steps.master = step('done')
+    generateCandidates(t)
     t.status = 'ready'
     touch(t)
+    notifyReady(t)
   })
 }
 
 interface RawConfig {
   intro?: string | null
   outro?: string | null
+  clips?: {
+    count?: number | string
+    min_s?: number
+    max_s?: number
+  }
 }
 
 function readConfig(): RawConfig | null {
@@ -344,6 +465,7 @@ export function confirmTask(task: WorkbenchTask): void {
   task.status = 'confirmed'
   const manifest = {
     task: task.name,
+    status: 'confirmed',
     source: task.sourcePath,
     dir: task.dir,
     transcript: task.transcriptPath,
@@ -356,7 +478,9 @@ export function confirmTask(task: WorkbenchTask): void {
     path.join(task.dir, 'manifest.json'),
     JSON.stringify(manifest, null, 2)
   )
-  touch(task)
+  tasks = tasks.filter((item) => item.id !== task.id)
+  persist()
+  notify()
 }
 
 export function readTranscript(task: WorkbenchTask): string {
@@ -370,11 +494,115 @@ export function readTranscript(task: WorkbenchTask): string {
 }
 
 export function listTasks(): WorkbenchTask[] {
-  return tasks
+  return tasks.filter((task) => task.status !== 'confirmed')
 }
 
 export function getTask(id: string): WorkbenchTask | undefined {
   return tasks.find((t) => t.id === id)
+}
+
+export function listInbox(): WbMaterialFile[] {
+  const inbox = path.join(WORKSPACE, 'inbox')
+  fs.mkdirSync(inbox, { recursive: true })
+
+  return fs.readdirSync(inbox, { withFileTypes: true })
+    .filter((item) => item.isFile() && !item.name.startsWith('.'))
+    .map((item) => {
+      const filePath = path.join(inbox, item.name)
+      const stat = fs.statSync(filePath)
+      const extension = path.extname(item.name).toLowerCase()
+      const hasVideo = VIDEO_EXTS.has(extension)
+      return {
+        name: item.name,
+        path: filePath,
+        size: stat.size,
+        extension,
+        recognized: hasVideo || AUDIO_EXTS.has(extension),
+        hasVideo,
+        updatedAt: stat.mtime.toISOString()
+      }
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+function outputKind(filePath: string): WbOutputFile['kind'] {
+  const ext = path.extname(filePath).toLowerCase()
+  if (VIDEO_EXTS.has(ext)) return 'video'
+  if (AUDIO_EXTS.has(ext)) return 'audio'
+  if (['.txt', '.md', '.srt', '.ass'].includes(ext)) return 'document'
+  if (ext === '.json') return 'json'
+  return 'other'
+}
+
+export function listOutputs(): WbOutputGroup[] {
+  const root = path.join(WORKSPACE, 'output')
+  if (!fs.existsSync(root)) return []
+
+  return fs.readdirSync(root, { withFileTypes: true })
+    .filter((item) => item.isDirectory())
+    .map((item) => {
+      const dirPath = path.join(root, item.name)
+      const files: WbOutputFile[] = []
+
+      function walk(current: string, depth = 0): void {
+        for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+          const filePath = path.join(current, entry.name)
+          if (entry.isDirectory()) {
+            if (depth < 2) walk(filePath, depth + 1)
+            continue
+          }
+          if (entry.name.startsWith('.')) continue
+          const stat = fs.statSync(filePath)
+          files.push({
+            name: path.relative(dirPath, filePath),
+            path: filePath,
+            size: stat.size,
+            kind: outputKind(filePath),
+            updatedAt: stat.mtime.toISOString()
+          })
+        }
+      }
+
+      walk(dirPath)
+      files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      return {
+        name: item.name,
+        path: dirPath,
+        updatedAt: fs.statSync(dirPath).mtime.toISOString(),
+        files
+      }
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export function setTasksChangedHandler(handler: (() => void) | null): void {
+  tasksChangedHandler = handler
+}
+
+export function getWorkspaceInfo(): WbWorkspaceInfo {
+  const inbox = path.join(WORKSPACE, 'inbox')
+  const output = path.join(WORKSPACE, 'output')
+  return {
+    workspace: WORKSPACE,
+    inbox,
+    output,
+    tasksFile: TASKS_FILE,
+    runningCount: tasks.filter((task) => task.status === 'running').length,
+    readyCount: tasks.filter((task) => task.status === 'ready').length
+  }
+}
+
+export function scanInbox(): WorkbenchTask[] {
+  const inbox = path.join(WORKSPACE, 'inbox')
+  fs.mkdirSync(inbox, { recursive: true })
+  const created: WorkbenchTask[] = []
+  for (const name of fs.readdirSync(inbox)) {
+    const source = path.join(inbox, name)
+    if (!fs.statSync(source).isFile()) continue
+    const task = createTask(source)
+    if (task) created.push(task)
+  }
+  return created
 }
 
 export { PLATFORMS }

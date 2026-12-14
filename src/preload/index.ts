@@ -39,6 +39,10 @@ contextBridge.exposeInMainWorld('leedesk', {
   // 工作台
   wbList: () => ipcRenderer.invoke('wb:list'),
   wbCreate: () => ipcRenderer.invoke('wb:create'),
+  wbScanInbox: () => ipcRenderer.invoke('wb:scan-inbox'),
+  wbListInbox: () => ipcRenderer.invoke('wb:list-inbox'),
+  wbListOutputs: () => ipcRenderer.invoke('wb:list-outputs'),
+  wbWorkspaceInfo: () => ipcRenderer.invoke('wb:workspace-info'),
   wbStartMaster: (taskId: string) => ipcRenderer.invoke('wb:start-master', taskId),
   wbSetClips: (taskId: string, clips: WbClip[]) => ipcRenderer.invoke('wb:set-clips', taskId, clips),
   wbRenderClips: (taskId: string) => ipcRenderer.invoke('wb:render-clips', taskId),

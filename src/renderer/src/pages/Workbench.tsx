@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import type {
   WbClip,
   WbCopy,
+  WbMaterialFile,
+  WbOutputGroup,
   WbPlatform,
+  WbWorkspaceInfo,
   WorkbenchTask
 } from '../../../shared/types'
 
@@ -38,6 +41,10 @@ const platformMeta: Array<{ key: WbPlatform; label: string }> = [
 interface TaskEdit {
   clips?: WbClip[]
   copy?: WbCopy
+}
+
+function clipUrl(filePath: string): string {
+  return `asset://local/${encodeURIComponent(filePath)}`
 }
 
 function StepBadge({ label, status }: { label: string; status: string }): JSX.Element {
@@ -193,7 +200,7 @@ function TaskCard(props: {
   }
 
   return (
-    <article className="wb-task">
+    <article className={expanded ? "wb-task expanded" : "wb-task"}>
       <header className="wb-task-head" onClick={() => setExpanded(!expanded)}>
         <div className="wb-task-title">
           <strong>{task.name}</strong>
@@ -210,6 +217,22 @@ function TaskCard(props: {
 
       {expanded && (
         <div className="wb-task-body">
+          <div className="wb-panel-title">
+            <div>
+              <h3>{task.name}</h3>
+              <p>切片 {clips.length} 条 · 文案 {Object.values(copy).every((doc) => doc.title || doc.body) ? '已生成' : '待补全'}</p>
+            </div>
+            <button
+              type="button"
+              className="wb-panel-close"
+              onClick={(event) => {
+                event.stopPropagation()
+                setExpanded(false)
+              }}
+            >
+              ×
+            </button>
+          </div>
           <div className="wb-toolbar">
             <button type="button" onClick={() => void api.wbReveal(task.dir)}>
               打开产物目录
@@ -272,6 +295,12 @@ function TaskCard(props: {
                           <button type="button" onClick={() => void api.wbReveal(c.file ?? '')}>
                             ▶ {c.title}（{Math.round(c.end - c.start)}s）
                           </button>
+                              <video
+                                className="wb-preview"
+                                controls
+                                preload="metadata"
+                                src={clipUrl(c.file ?? '')}
+                              />
                         </li>
                       ))}
                     </ul>
@@ -328,27 +357,82 @@ function TaskCard(props: {
   )
 }
 
+type WorkbenchView = 'tasks' | 'materials' | 'outputs' | 'publish' | 'settings'
+
+const wbNavItems: Array<{ key: WorkbenchView | 'data'; label: string; disabled?: boolean }> = [
+  { key: 'tasks', label: '任务' },
+  { key: 'materials', label: '素材' },
+  { key: 'outputs', label: '产物' },
+  { key: 'publish', label: '发布' },
+  { key: 'settings', label: '设置' },
+  { key: 'data', label: '数据 / 运营（二期）', disabled: true }
+]
+
+function formatSize(size: number): string {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  if (size < 1024 * 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`
+  return `${(size / 1024 / 1024 / 1024).toFixed(2)} GB`
+  }
+
+function formatTime(value: string): string {
+  return new Date(value).toLocaleString('zh-CN', { hour12: false })
+}
+
 export default function Workbench(): JSX.Element {
   const api = window.leedesk
+  const [view, setView] = useState<WorkbenchView>('tasks')
   const [tasks, setTasks] = useState<WorkbenchTask[]>([])
   const [creating, setCreating] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const [materials, setMaterials] = useState<WbMaterialFile[]>([])
+  const [outputs, setOutputs] = useState<WbOutputGroup[]>([])
+  const [workspace, setWorkspace] = useState<WbWorkspaceInfo | null>(null)
 
-  const reload = useCallback(async () => {
+  const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
   }, [api])
 
+  const reloadMaterials = useCallback(async () => {
+    setMaterials(await api.wbListInbox())
+  }, [api])
+
+  const reloadOutputs = useCallback(async () => {
+    setOutputs(await api.wbListOutputs())
+  }, [api])
+
+  const reloadWorkspace = useCallback(async () => {
+    setWorkspace(await api.wbWorkspaceInfo())
+  }, [api])
+
   useEffect(() => {
-    void reload()
-    return api.wbSubscribe(() => { void reload() })
-  }, [reload])
+    void reloadTasks()
+    return api.wbSubscribe(() => { void reloadTasks() })
+  }, [api, reloadTasks])
+
+  useEffect(() => {
+    if (view === 'materials') void reloadMaterials()
+    if (view === 'outputs') void reloadOutputs()
+    if (view === 'settings') void reloadWorkspace()
+  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace])
 
   const create = async (): Promise<void> => {
     setCreating(true)
     try {
       await api.wbCreate()
-      await reload()
+      await Promise.all([reloadTasks(), reloadWorkspace()])
     } finally {
       setCreating(false)
+    }
+  }
+
+  const scanInbox = async (): Promise<void> => {
+    setScanning(true)
+    try {
+      await api.wbScanInbox()
+      await Promise.all([reloadTasks(), reloadMaterials(), reloadWorkspace()])
+    } finally {
+      setScanning(false)
     }
   }
 
@@ -356,29 +440,172 @@ export default function Workbench(): JSX.Element {
     <div className="wb-page">
       <header className="wb-header">
         <div>
-          <h1>视频播客工作台</h1>
-          <p>添加素材后自动转写；播客自动出正片；确认前编辑切片与四平台文案</p>
+          <h1>视频 / 播客自动化工作台</h1>
+          <p>桌面主入口 · 素材接入、任务进度、产物确认与发布准备</p>
         </div>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={creating}
-          onClick={() => void create()}
-        >
-          {creating ? '处理中…' : '+ 添加素材'}
-        </button>
+        {view === 'tasks' && (
+          <div className="wb-toolbar">
+            <button type="button" disabled={creating} onClick={() => void create()}>
+              {creating ? '处理中…' : '+ 添加素材'}
+            </button>
+          </div>
+        )}
+        {view === 'materials' && (
+          <div className="wb-toolbar">
+            <button type="button" className="primary-button" disabled={scanning} onClick={() => void scanInbox()}>
+              {scanning ? '扫描中…' : '扫描 inbox'}
+            </button>
+          </div>
+        )}
       </header>
 
-      {tasks.length === 0 && (
-        <div className="wb-empty">
-          还没有任务。点击「添加素材」选择音视频文件，或把文件放进 workbench/inbox 后再添加。
-        </div>
-      )}
+      <div className="wb-shell">
+        <nav className="wb-nav">
+          {wbNavItems.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={view === item.key ? 'active' : ''}
+              disabled={item.disabled}
+              onClick={() => item.key !== 'data' && setView(item.key)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
 
-      <div className="wb-list">
-        {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} api={api} onChanged={() => void reload()} />
-        ))}
+        <main className="wb-main">
+          {view === 'tasks' && (
+            <>
+              {tasks.length === 0 && (
+                <div className="wb-empty">
+                  没有活跃任务。添加素材，或把文件放进 workbench/inbox 后在「素材」页扫描。
+                </div>
+              )}
+              <div className="wb-list">
+                {tasks.map((task) => (
+                  <TaskCard key={task.id} task={task} api={api} onChanged={() => void reloadTasks()} />
+                ))}
+              </div>
+            </>
+          )}
+
+          {view === 'materials' && (
+            <section className="wb-panel">
+              <div className="wb-section-head">
+                <h2>素材接入</h2>
+                <span>{materials.length} 个文件</span>
+              </div>
+              {materials.length === 0 && (
+                <div className="wb-empty">inbox 为空。把音视频文件放入 workbench/inbox 后扫描。</div>
+              )}
+              <ul className="wb-file-list">
+                {materials.map((file) => (
+                  <li key={file.path}>
+                    <div>
+                      <strong>{file.name}</strong>
+                      <small>
+                        {file.recognized ? (file.hasVideo ? '视频' : '音频') : '无法识别'} ·
+                        {' '}{formatSize(file.size)} · {formatTime(file.updatedAt)}
+                      </small>
+                    </div>
+                    <div className="wb-file-actions">
+                      <button type="button" onClick={() => void api.wbReveal(file.path)}>打开</button>
+                      {file.recognized && (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={scanning}
+                          onClick={() => void scanInbox()}
+                        >
+                          建立任务
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {view === 'outputs' && (
+            <section className="wb-panel">
+              <div className="wb-section-head">
+                <h2>产物目录</h2>
+                <span>{outputs.length} 个项目</span>
+              </div>
+              {outputs.length === 0 && (
+                <div className="wb-empty">还没有产物。任务完成转写或渲染后会按日期-项目归档。</div>
+              )}
+              <div className="wb-output-list">
+                {outputs.map((group) => (
+                  <article key={group.path}>
+                    <div className="wb-section-head">
+                      <div>
+                        <strong>{group.name}</strong>
+                        <small>{formatTime(group.updatedAt)}</small>
+                      </div>
+                      <button type="button" onClick={() => void api.wbReveal(group.path)}>打开目录</button>
+                    </div>
+                    {group.files.length > 0 && (
+                      <ul className="wb-file-list">
+                        {group.files.map((file) => (
+                          <li key={file.path}>
+                            <div>
+                              <strong>{file.name}</strong>
+                              <small>{file.kind} · {formatSize(file.size)}</small>
+                            </div>
+                            <button type="button" onClick={() => void api.wbReveal(file.path)}>打开</button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {view === 'publish' && (
+            <section className="wb-panel">
+              <div className="wb-section-head">
+                <h2>发布通道</h2>
+                <span>二期</span>
+              </div>
+              <div className="wb-channel-grid">
+                {platformMeta.map((platform) => (
+                  <article key={platform.key} className="wb-channel">
+                    <h3>{platform.label}</h3>
+                    <p>{platform.key === 'fuwuhao' ? '官方 API · 二期接入' : '浏览器 RPA · 二期接入'}</p>
+                    <span className="wb-status wb-status-confirmed">未接入</span>
+                  </article>
+                ))}
+              </div>
+              <div className="wb-hint">确认闸门保持不变；发布通道接入前不会执行任何发布动作。</div>
+            </section>
+          )}
+
+          {view === 'settings' && (
+            <section className="wb-panel">
+              <div className="wb-section-head">
+                <h2>设置</h2>
+                <span>本地目录与引擎</span>
+              </div>
+              <div className="wb-setting-grid">
+                <label>工作区<code>{workspace?.workspace ?? '…'}</code></label>
+                <label>素材入口<code>{workspace?.inbox ?? '…'}</code></label>
+                <label>产物目录<code>{workspace?.output ?? '…'}</code></label>
+                <label>任务清单<code>{workspace?.tasksFile ?? '…'}</code></label>
+              </div>
+              <div className="wb-setting-summary">
+                <span>运行中 {workspace?.runningCount ?? 0}</span>
+                <span>待确认 {workspace?.readyCount ?? 0}</span>
+                <span>通知策略：任务完成 / 待确认 / 失败</span>
+              </div>
+              <div className="wb-hint">渲染引擎可在任务内选择 ffmpeg 无头渲染或剪映草稿。</div>
+            </section>
+          )}
+        </main>
       </div>
     </div>
   )

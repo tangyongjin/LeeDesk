@@ -24,11 +24,15 @@ import {
   createTask,
   genDrafts,
   getTask,
+  getWorkspaceInfo,
+  listInbox,
+  listOutputs,
   listTasks,
   loadTasks,
   readTranscript,
   renderClips,
   saveCopy,
+  scanInbox,
   setClips,
   startMaster
 } from '../workbench'
@@ -101,6 +105,11 @@ export function registerIpc(): void {
       .filter((t): t is NonNullable<typeof t> => t !== null)
     return created
   })
+
+  ipcMain.handle('wb:scan-inbox', () => scanInbox())
+  ipcMain.handle('wb:list-inbox', () => listInbox())
+  ipcMain.handle('wb:list-outputs', () => listOutputs())
+  ipcMain.handle('wb:workspace-info', () => getWorkspaceInfo())
 
   ipcMain.handle('wb:start-master', (_event, taskId: string) => {
     const task = getTask(taskId)

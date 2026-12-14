@@ -45,6 +45,10 @@ export interface LeeDeskAPI {
   // 工作台
   wbList: () => Promise<WorkbenchTask[]>
   wbCreate: () => Promise<WorkbenchTask[]>
+  wbScanInbox: () => Promise<WorkbenchTask[]>
+  wbListInbox: () => Promise<WbMaterialFile[]>
+  wbListOutputs: () => Promise<WbOutputGroup[]>
+  wbWorkspaceInfo: () => Promise<WbWorkspaceInfo>
   wbStartMaster: (taskId: string) => Promise<boolean>
   wbSetClips: (taskId: string, clips: WbClip[]) => Promise<boolean>
   wbRenderClips: (taskId: string) => Promise<boolean>

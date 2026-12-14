@@ -1,7 +1,8 @@
-import { app, BrowserWindow, net, protocol } from 'electron'
+import { app, BrowserWindow, Menu, nativeImage, net, protocol, Tray } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerIpc } from './ipc'
+import { getWorkspaceInfo, setTasksChangedHandler } from './workbench'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -27,7 +28,20 @@ function registerAssetProtocol(): void {
   })
 }
 
-function createWindow(): void {
+let tray: Tray | null = null
+let quitting = false
+
+function updateTrayBadge(): void {
+  const info = getWorkspaceInfo()
+  const title = `⏳${info.runningCount} ✓${info.readyCount}`
+  tray?.setTitle(title)
+  tray?.setToolTip(`LeeDesk · 运行中 ${info.runningCount} · 待确认 ${info.readyCount}`)
+  if (process.platform === 'darwin') {
+    app.dock?.setBadge(info.readyCount > 0 ? String(info.readyCount) : '')
+  }
+}
+
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 860,
@@ -44,12 +58,39 @@ function createWindow(): void {
   } else {
     win.loadFile(path.join(__dirname, '../renderer/index.html'))
   }
+
+  win.on('close', (event) => {
+    if (process.platform !== 'darwin' || quitting) return
+    event.preventDefault()
+    win.hide()
+  })
+
+  win.on('closed', () => {
+    tray?.destroy()
+  })
+
+  updateTrayBadge()
+  return win
 }
 
 app.whenReady().then(() => {
   registerAssetProtocol()
   registerIpc()
-  createWindow()
+  const win = createWindow()
+  const trayIcon = nativeImage.createFromDataURL(
+    'data:image/svg+xml;base64,' + Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect width="18" height="18" rx="5" fill="#4f46e5"/><text x="9" y="13" text-anchor="middle" font-size="11" fill="#fff">L</text></svg>'
+    ).toString('base64')
+  )
+  tray = new Tray(trayIcon)
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '打开 LeeDesk', click: () => win?.show() },
+    { label: '退出', click: () => app.quit() }
+  ]))
+  tray.on('click', () => win?.show())
+  setTasksChangedHandler(updateTrayBadge)
+  updateTrayBadge()
+  app.setLoginItemSettings({ openAtLogin: true })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
@@ -57,4 +98,8 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
+})
+
+app.on('before-quit', () => {
+  quitting = true
 })

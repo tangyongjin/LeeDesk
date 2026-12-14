@@ -159,6 +159,40 @@ export interface WorkbenchTask {
   updatedAt: string
 }
 
+export interface WbMaterialFile {
+  name: string
+  path: string
+  size: number
+  extension: string
+  recognized: boolean
+  hasVideo: boolean
+  updatedAt: string
+}
+
+export interface WbOutputFile {
+  name: string
+  path: string
+  size: number
+  kind: 'video' | 'audio' | 'document' | 'json' | 'other'
+  updatedAt: string
+}
+
+export interface WbOutputGroup {
+  name: string
+  path: string
+  updatedAt: string
+  files: WbOutputFile[]
+}
+
+export interface WbWorkspaceInfo {
+  workspace: string
+  inbox: string
+  output: string
+  tasksFile: string
+  runningCount: number
+  readyCount: number
+}
+
 export const emptyWbCopy: WbCopy = {
   douyin: { title: '', body: '', tags: '', cover: '' },
   xiaohongshu: { title: '', body: '', tags: '', cover: '' },
