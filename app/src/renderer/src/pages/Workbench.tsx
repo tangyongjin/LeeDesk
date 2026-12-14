@@ -1274,7 +1274,9 @@ export default function Workbench(): JSX.Element {
                         if (!info) return <span className="wb-status wb-status-pending">读取中</span>
                         if (!info.implemented) return <span className="wb-status wb-status-pending">适配器未接入</span>
                         return info.configured
-                          ? <span className="wb-status wb-status-succeeded">凭据已配置</span>
+                          ? <span className="wb-status wb-status-succeeded">
+                              {platform.key === 'fuwuhao' ? '凭据已配置' : 'Profile 已准备'}
+                            </span>
                           : <span className="wb-status wb-status-failed">凭据未配置</span>
                       })()}
                       {platform.key !== 'fuwuhao' && (
@@ -1290,7 +1292,7 @@ export default function Workbench(): JSX.Element {
                   ))}
                 </div>
                 <div className="wb-hint">
-                  确认闸门保持不变；「打开登录」只打开创作平台，「发起发布」会执行真实发布。
+                  确认闸门保持不变；「打开登录」只打开创作平台，「发起发布」会执行真实发布。三平台 Profile 已准备不代表登录态仍有效。
                 </div>
                 <div className="wb-comment-check">
                   <strong>评论配置检查</strong>
