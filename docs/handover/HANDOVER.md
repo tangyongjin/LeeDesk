@@ -7,8 +7,23 @@
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 - 核心文件流程已接入 Vitest，`cd app && npm test` 可自动回归，不启动完整 Electron UI。
-- 二期发布基础架构、服务号官方 API 与三平台 RPA 基础已落地；生成增强、数据运营尚未接入。
+- 二期发布基础架构、服务号官方 API、三平台 RPA 与生成增强基础已落地；数据运营尚未接入。
 ## 已完成
+### 017 生成增强能力基础（2026-12-14）
+- 新增本地生成素材登记：`workbench/generation/registry.json`
+- 支持数字人形象、本地 / AI B-roll、真人出镜素材三类登记
+- 素材复制到 `workbench/generation/assets/`，原文件不移动
+- 登记强制填写来源与授权 / 许可说明；真人素材必须确认肖像授权
+- 数字人播报：授权形象 + 源音频，输出竖屏口播视频
+- B-roll：按素材标签做本地语义关键词匹配，并把画面叠加到原画面
+- 真人出镜：授权素材叠加到原画面
+- 数字人与 B-roll 合成输出强制叠加「AI 生成」显著标识
+- 产物输出到任务目录 `generation/`，成功 / 失败记录只保留必要摘要与授权来源
+- 工作台任务面板新增「生成增强」标签页，支持登记、选择模式、选择源片 / 素材、发起合成、打开产物
+- 新增 generation IPC 与 preload API
+- 自动测试 mock ffmpeg，覆盖素材复制、来源 / 授权留痕、真人授权闸门、数字人 / B-roll 参数、AI 标识、失败记录、缺文件安全失败
+- `npm test`、`npm run typecheck` 与 `npm run build` 通过
+- 注意：当前是本地合成基础版，尚未接入外部数字人模型；真实 ffmpeg 输出尚未人工验证
 ### 016 抖音 / 小红书 / 视频号 RPA 基础（2026-12-14）
 - 引入 Playwright，支持持久化浏览器 profile 发布
 - 每平台独立登录态：`workbench/rpa-profiles/douyin|xiaohongshu|shipinhao`
