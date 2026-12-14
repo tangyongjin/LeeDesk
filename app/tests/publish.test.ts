@@ -94,6 +94,35 @@ test('确认 manifest 转为发布包并持久化', async () => {
   expect(publish.listPublishPackages()).toHaveLength(1)
 })
 
+test('已确认发布包自动关联 clips 目录下的渲染切片', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'video.mp4')
+  fs.writeFileSync(mediaPath, 'video')
+  fs.mkdirSync(path.join(taskDir, 'clips'), { recursive: true })
+  const clipPath = path.join(taskDir, 'clips', '01_高光片段1.mp4')
+  fs.writeFileSync(clipPath, 'rendered clip')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-clips',
+    task: 'clip-demo',
+    status: 'confirmed',
+    source: mediaPath,
+    confirmedAt: '2026-12-14T00:00:00.000Z',
+    clips: [
+      { index: 1, title: '高光片段1', start: 0, end: 30 },
+      { index: 2, title: '未渲染切片', start: 30, end: 60 }
+    ]
+  }))
+
+  const publish = await loadPublish()
+  const packages = publish.scanPublishPackages()
+  expect(packages[0].clips[0].file).toBe(clipPath)
+  expect(packages[0].clips[1].file).toBeUndefined()
+
+  const listed = publish.listPublishPackages().find((item) => item.id === 'task-clips')
+  expect(listed?.clips[0].file).toBe(clipPath)
+  expect(listed?.clips[1].file).toBeUndefined()
+})
+
 test('mock 通道成功与失败状态分别持久化', async () => {
   const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
   const mediaPath = path.join(taskDir, 'video.mp4')

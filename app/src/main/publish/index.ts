@@ -128,6 +128,21 @@ function aggregateStatus(package_: PublishPackage): PublishStatus {
   return 'succeeded'
 }
 
+function attachRenderedClipFiles(package_: PublishPackage): PublishPackage {
+  const clipsDir = path.join(package_.dir, 'clips')
+  if (!fs.existsSync(clipsDir)) return package_
+  const files = fs.readdirSync(clipsDir)
+  return {
+    ...package_,
+    clips: package_.clips.map((clip) => {
+      if (clip.file) return clip
+      const prefix = `${String(clip.index).padStart(2, '0')}_`
+      const file = files.find((name) => name.startsWith(prefix) && name.endsWith('.mp4'))
+      return file ? { ...clip, file: path.join(clipsDir, file) } : clip
+    })
+  }
+}
+
 function stablePackageId(manifest: ConfirmedManifest, dirPath: string): string {
   if (manifest.taskId) return manifest.taskId
   return crypto.createHash('sha256').update(path.resolve(dirPath)).digest('hex').slice(0, 24)
@@ -183,12 +198,13 @@ export function scanPublishPackages(): PublishPackage[] {
       createdAt: existing?.createdAt ?? manifest.confirmedAt ?? now,
       updatedAt: now
     }
+    const attachedPackage = attachRenderedClipFiles(package_)
 
     if (!existing) {
-      packages.push(package_)
+      packages.push(attachedPackage)
       changed = true
     } else {
-      const next = { ...existing, ...package_ }
+      const next = { ...existing, ...attachedPackage }
       next.platforms = normalizePlatforms(existing.platforms)
       next.status = aggregateStatus(next)
       next.updatedAt = now
@@ -209,7 +225,9 @@ export function scanPublishPackages(): PublishPackage[] {
 }
 
 export function listPublishPackages(): PublishPackage[] {
-  return clone(packages).sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))
+  return clone(packages)
+    .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))
+    .map((item) => attachRenderedClipFiles(item))
 }
 
 export function registerPublishAdapter(platform: WbPlatform, adapter: PublishAdapter): void {

@@ -294,6 +294,8 @@ export interface GenerationRunInput {
   textPrompt?: string
   mode: GenerationMode
   assetIds: string[]
+  autoPersona?: boolean
+  personaQuery?: string
 }
 
 

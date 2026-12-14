@@ -12,6 +12,7 @@ import type {
   GenerationAssetKind,
   GenerationMode,
   GenerationRun,
+  GenerationRunInput,
   DigitalHumanProviderStatus,
   GenerationWorkspaceInfo,
   PublishChannelInfo,
@@ -197,6 +198,7 @@ function TaskCard(props: {
   const [textPrompt, setTextPrompt] = useState('')
   const [generationBusy, setGenerationBusy] = useState(false)
   const [generationError, setGenerationError] = useState<string | null>(null)
+  const [autoPersona, setAutoPersona] = useState(true)
   const masterPath = task.masterPath ?? (task.hasVideo ? task.sourcePath : '')
   const [generationSource, setGenerationSource] = useState(masterPath)
 
@@ -223,6 +225,15 @@ function TaskCard(props: {
   useEffect(() => {
     if (clipTab === 'generation') void reloadGeneration()
   }, [clipTab])
+
+  const selectedSourceClip = clips.find((clip) => clip.file && clip.file === generationSource)
+  const personaQuery = [
+    selectedSourceClip?.reason,
+    task.name,
+    selectedSourceClip?.title,
+    copy.douyin.tags,
+    copy.xiaohongshu.tags
+  ].filter(Boolean).join(' ')
 
   const addClip = (): void => {
     const duration = 60
@@ -428,19 +439,23 @@ function TaskCard(props: {
                       className="wb-generate-form"
                       onSubmit={(event) => {
                         event.preventDefault()
-                        if (!generationSource || !selectedAssetId) return
+                        if (!generationSource) return
                         if (generationBusy) return
+                        if (!autoPersona && !selectedAssetId) return
                         setGenerationBusy(true)
                         setGenerationError(null)
-                        void api.wbCreateGenerationRun({
+                        const input: GenerationRunInput = {
                           taskId: task.id,
                           taskName: task.name,
                           taskDir: task.dir,
                           sourcePath: generationSource,
                           mode,
-                          assetIds: [selectedAssetId],
+                          assetIds: autoPersona && mode === 'digital_human' ? [] : [selectedAssetId],
+                          autoPersona: autoPersona && mode === 'digital_human',
+                          personaQuery,
                           textPrompt
-                        }).then(() => reloadGeneration()).catch((error: unknown) => {
+                        }
+                        void api.wbCreateGenerationRun(input).then(() => reloadGeneration()).catch((error: unknown) => {
                           setGenerationError(error instanceof Error ? error.message : String(error))
                         }).finally(() => setGenerationBusy(false))
                       }}
@@ -466,19 +481,36 @@ function TaskCard(props: {
                         ))}
                         {masterPath && <option value={masterPath}>成片 / 源素材</option>}
                       </select>
-                      <select value={selectedAssetId} onChange={(e) => setSelectedAssetId(e.target.value)}>
-                        <option value="">选择登记素材</option>
-                        {generationAssets.filter((asset) => asset.kind === mode).map((asset) => (
-                          <option key={asset.id} value={asset.id}>{asset.name}</option>
-                        ))}
-                      </select>
+                      {mode === 'digital_human' ? (
+                        <label className="wb-consent">
+                          <input
+                            type="checkbox"
+                            checked={autoPersona}
+                            onChange={(e) => setAutoPersona(e.target.checked)}
+                          />
+                          根据内容自动匹配 AI 合成形象
+                        </label>
+                      ) : null}
+                      {!autoPersona || mode !== 'digital_human' ? (
+                        <select value={selectedAssetId} onChange={(e) => setSelectedAssetId(e.target.value)}>
+                          <option value="">选择登记素材</option>
+                          {generationAssets.filter((asset) => asset.kind === mode).map((asset) => (
+                            <option key={asset.id} value={asset.id}>{asset.name}</option>
+                          ))}
+                        </select>
+                      ) : null}
                       {mode === 'digital_human' && (
-                        <input value={textPrompt} onChange={(e) => setTextPrompt(e.target.value)} placeholder={generationInfo?.digitalHuman.status === 'ready' ? '播报文本 / 模型提示' : '数字人播报提示（当前使用源音频）'} />
+                        <input value={textPrompt} onChange={(e) => setTextPrompt(e.target.value)} placeholder="可留空；默认使用切片原音频驱动口型" />
                       )}
-                      <button type="submit" disabled={generationBusy || !generationSource || !selectedAssetId}>
-                        {generationBusy ? '生成中…' : '开始合成（带 AI 标识）'}
+                      <button
+                        type="submit"
+                        disabled={generationBusy || !generationSource || (!autoPersona && mode === 'digital_human' && !selectedAssetId)}
+                      >
+                        {generationBusy ? '生成中…' : mode === 'digital_human' && autoPersona ? '自动数字人切片（原音频口型）' : '开始合成（带 AI 标识）'}
                       </button>
-                      <small className="wb-hint">输出到任务目录 generation/；数字人与 B-roll 强制显著标识，真人需肖像授权。</small>
+                      <small className="wb-hint">
+                        输出到任务目录 generation/；自动形象只使用 AI 合成虚构人物，不抓取真人；D-ID 云端口型使用切片原音频。
+                      </small>
                     </form>
                   </div>
 
@@ -630,6 +662,40 @@ function PublishPackageCard(props: {
   const [selected, setSelected] = useState<WbPlatform[]>([])
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [generationInfo, setGenerationInfo] = useState<GenerationWorkspaceInfo | null>(null)
+  const [generationRuns, setGenerationRuns] = useState<GenerationRun[]>([])
+  const [generationBusyId, setGenerationBusyId] = useState<string | null>(null)
+  const [generationError, setGenerationError] = useState<string | null>(null)
+
+  useEffect(() => {
+    void api.wbGenerationInfo().then(setGenerationInfo)
+    void api.wbListGenerationRuns().then(setGenerationRuns)
+  }, [api])
+
+  const generateDigitalHuman = async (clip: WbClip): Promise<void> => {
+    if (!clip.file || generationBusyId) return
+    setGenerationBusyId(clip.title)
+    setGenerationError(null)
+    try {
+      await api.wbCreateGenerationRun({
+        taskId: pkg.id,
+        taskName: pkg.name,
+        taskDir: pkg.dir,
+        sourcePath: clip.file,
+        mode: 'digital_human',
+        assetIds: [],
+        autoPersona: true,
+        personaQuery: [clip.reason, clip.title, pkg.name, pkg.copy.douyin.tags, pkg.copy.xiaohongshu.tags]
+          .filter(Boolean)
+          .join(' ')
+      })
+      setGenerationRuns(await api.wbListGenerationRuns())
+    } catch (err) {
+      setGenerationError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setGenerationBusyId(null)
+    }
+  }
 
   const togglePlatform = (platform: WbPlatform): void => {
     setSelected((current) => (
@@ -672,6 +738,47 @@ function PublishPackageCard(props: {
         <code>{pkg.mediaPath}</code>
         <span>{pkg.mediaType === 'master' ? '播客正片' : '源素材'}</span>
       </div>
+
+      <section className="wb-package-generation">
+        <h4>自动数字人切片</h4>
+        {generationInfo && (
+          <small>
+            外部模型：{digitalHumanStatusLabels[generationInfo.digitalHuman.status]}
+            {generationInfo.digitalHuman.message ? ` · ${generationInfo.digitalHuman.message}` : ''}
+          </small>
+        )}
+        {pkg.clips.some((clip) => clip.file) ? (
+          <div className="wb-package-generation-list">
+            {pkg.clips.filter((clip) => clip.file).map((clip) => {
+              const run = generationRuns.find((item) =>
+                item.taskId === pkg.id &&
+                item.mode === 'digital_human' &&
+                item.sourcePath === clip.file &&
+                item.status === 'succeeded'
+              )
+              return (
+                <div key={clip.index} className="wb-package-generation-item">
+                  <div>
+                    <strong>{clip.title}</strong>
+                    <small>{Math.round(clip.end - clip.start)}s · 原音频口型</small>
+                    {run && <small>已生成：{run.outputPath}</small>}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={generationBusyId === clip.title}
+                    onClick={() => void generateDigitalHuman(clip)}
+                  >
+                    {generationBusyId === clip.title ? '生成中…' : run ? '重新生成' : '自动数字人'}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <small>暂未找到已渲染切片文件，请在任务页渲染或重新扫描发布包。</small>
+        )}
+        {generationError && <small className="wb-error-text">{generationError}</small>}
+      </section>
 
       <div className="wb-platform-grid">
         {platformMeta.map(({ key, label }) => {

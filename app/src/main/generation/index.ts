@@ -19,6 +19,17 @@ const MEDIA_EXTS = new Set([
   '.m4v', '.avi', '.mp3', '.wav', '.m4a', '.flac', '.aac', '.ogg', '.opus'
 ])
 
+const AUDIO_ONLY_EXTS = new Set(['.mp3', '.wav', '.m4a', '.flac', '.aac', '.ogg', '.opus'])
+
+const PERSONA_STYLES: Array<{ label: string; keywords: string[]; prompt: string }> = [
+  { label: '悬疑叙事', keywords: ['鬼', '怪', '灵异', '恐怖', '故事', '传说', '法师', '道教', '佛教'], prompt: 'mysterious storyteller, calm expressive face' },
+  { label: '商业专业', keywords: ['产品', '商业', '创业', '增长', '销售', '职场', '管理', '效率'], prompt: 'professional business presenter, confident friendly expression' },
+  { label: '科技前沿', keywords: ['AI', '科技', '互联网', '编程', '数码', '模型', '软件', '数据'], prompt: 'modern technology presenter, curious intelligent expression' },
+  { label: '旅行生活', keywords: ['旅行', '城市', '美食', '生活', '户外', '风景', '探店'], prompt: 'warm lifestyle presenter, relaxed approachable expression' },
+  { label: '情感陪伴', keywords: ['情感', '心理', '关系', '成长', '陪伴', '压力', '焦虑'], prompt: 'gentle emotional wellness presenter, empathetic expression' },
+  { label: '知识教育', keywords: ['知识', '历史', '文化', '教育', '学习', '科普', '方法论'], prompt: 'knowledge sharing host, focused trustworthy expression' }
+]
+
 interface DigitalHumanCommandConfig {
   enabled: boolean
   name: string
@@ -48,6 +59,10 @@ interface GenerationStore {
 }
 
 const emptyStore: GenerationStore = { assets: [], runs: [] }
+
+function getPersonaImageBase(): string {
+  return process.env['AI_PERSONA_IMAGE_BASE'] ?? 'https://image.pollinations.ai'
+}
 
 let store: GenerationStore | null = null
 
@@ -338,13 +353,77 @@ async function runDIdDigitalHuman(
   await downloadDIdResult(resultUrl, rawOutputPath)
 }
 
+function selectPersonaStyle(query: string): { label: string; prompt: string } {
+  const clean = query.toLowerCase()
+  const style = PERSONA_STYLES.find((item) => item.keywords.some((keyword) => clean.includes(keyword.toLowerCase())))
+    ?? PERSONA_STYLES[PERSONA_STYLES.length - 1]
+  return { label: style.label, prompt: style.prompt }
+}
+
+async function importGeneratedDigitalHumanAsset(query: string): Promise<GenerationAsset> {
+  const style = selectPersonaStyle(query)
+  const theme = query.replace(/\s+/g, ' ').trim().slice(0, 240)
+  const prompt = [
+    'AI generated fictional person portrait',
+    style.prompt,
+    'front-facing head and shoulders',
+    'photorealistic, natural skin texture, neutral studio lighting',
+    'clean simple background, suitable as a digital human source image',
+    'no real person likeness, no celebrity likeness, no logos, no text',
+    theme
+  ].join(', ')
+  const url = `${getPersonaImageBase()}/prompt/${encodeURIComponent(prompt)}?width=768&height=768&nologo=true`
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`自动形象生成失败：HTTP ${response.status}`)
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!contentType.startsWith('image/')) {
+    throw new Error(`自动形象服务返回的不是图片：${contentType || 'unknown'}`)
+  }
+  const ext = contentType.includes('png') ? '.png' : '.jpg'
+  const assetsDir = getAssetsDir()
+  fs.mkdirSync(assetsDir, { recursive: true })
+  const tempPath = path.join(assetsDir, `persona-${Date.now()}-${randomUUID().slice(0, 8)}${ext}`)
+  const data = new Uint8Array(await response.arrayBuffer())
+  if (data.byteLength < 1024) throw new Error('自动形象服务返回的图片为空')
+  await fs.promises.writeFile(tempPath, data)
+  try {
+    return await importGenerationAsset({
+      sourcePath: tempPath,
+      kind: 'digital_human',
+      name: `自动形象 · ${style.label} · ${new Date().toISOString().slice(0, 19)}`,
+      source: url,
+      license: 'AI 合成虚构人物（Pollinations）；未使用真人肖像；商用前以服务条款为准。',
+      tags: ['自动形象', 'AI 合成', style.label],
+      authorized: true
+    })
+  } finally {
+    await fs.promises.rm(tempPath, { force: true })
+  }
+}
+
+function resolvePersonaQuery(input: GenerationRunInput): string {
+  return [input.personaQuery, input.textPrompt, input.taskName]
+    .filter(Boolean)
+    .join(' ')
+    .trim() || input.taskName
+}
+
+function requireReadyDigitalHumanConfig(): ReadyDigitalHumanConfig {
+  const info = getDigitalHumanProviderInfo()
+  if (info.status !== 'ready') {
+    throw new Error(`外部数字人模型配置无效：${info.message ?? '请检查 digital-human.json'}`)
+  }
+  const config = getReadyDigitalHumanConfig()
+  if (!config) throw new Error('外部数字人模型配置无效：无法读取配置')
+  return config
+}
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
 function persist(): void {
-  fs.mkdirSync(getWorkspace(), { recursive: true })
   const file = getRegistryFile()
+  fs.mkdirSync(path.dirname(file), { recursive: true })
   const temp = `${file}.tmp-${process.pid}-${Date.now()}`
   fs.writeFileSync(temp, JSON.stringify(store ?? emptyStore, null, 2))
   fs.renameSync(temp, file)
@@ -543,7 +622,7 @@ function runFfmpeg(args: string[]): Promise<void> {
   return runCommand(process.env['FFMPEG_BIN'] ?? 'ffmpeg', args)
 }
 
-function prepareOutputPaths(input: GenerationRunInput, mode: GenerationMode): { outDir: string; outputPath: string; rawOutputPath: string } {
+function prepareOutputPaths(input: GenerationRunInput, mode: GenerationMode): { outDir: string; outputPath: string; rawOutputPath: string; originalAudioPath: string } {
   const outDir = path.join(input.taskDir, 'generation')
   fs.mkdirSync(outDir, { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
@@ -551,7 +630,8 @@ function prepareOutputPaths(input: GenerationRunInput, mode: GenerationMode): { 
   return {
     outDir,
     outputPath,
-    rawOutputPath: path.join(outDir, `${mode}-external-${stamp}.mp4`)
+    rawOutputPath: path.join(outDir, `${mode}-external-${stamp}.mp4`),
+    originalAudioPath: path.join(outDir, `${mode}-original-audio-${stamp}.wav`)
   }
 }
 
@@ -564,6 +644,19 @@ function fillDigitalHumanArgs(input: GenerationRunInput, asset: GenerationAsset,
     .replaceAll('{prompt}', input.textPrompt ?? ''))
 }
 
+async function ensureOriginalAudio(input: GenerationRunInput, audioPath: string): Promise<GenerationRunInput> {
+  if (AUDIO_ONLY_EXTS.has(path.extname(input.sourcePath).toLowerCase())) {
+    return { ...input, audioPath: input.sourcePath }
+  }
+  await runFfmpeg([
+    '-y', '-i', input.sourcePath, '-vn', '-ac', '1', '-ar', '48000',
+    '-c:a', 'pcm_s16le', audioPath
+  ])
+  if (!fs.existsSync(audioPath) || fs.statSync(audioPath).size === 0) {
+    throw new Error(`无法从切片提取原音频：${input.sourcePath}`)
+  }
+  return { ...input, audioPath }
+}
 function buildExternalPostprocessArgs(rawOutputPath: string, outputPath: string): string[] {
   return [
     '-y',
@@ -577,26 +670,37 @@ function buildExternalPostprocessArgs(rawOutputPath: string, outputPath: string)
 
 export async function createGenerationRun(input: GenerationRunInput): Promise<GenerationRun> {
   assertUsableMedia(input.sourcePath, '合成源')
-  const requiredKind = input.mode
-  if (input.assetIds.length !== 1) {
-    throw new Error(`${input.mode} 模式需要选择一个素材`)
-  }
-  const asset = assetById(input.assetIds[0], requiredKind)
-
   const paths = prepareOutputPaths(input, input.mode)
   const outputPath = paths.outputPath
-  let externalConfig: ReadyDigitalHumanConfig | null = null
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
+  let asset: GenerationAsset | null = null
   try {
-    externalConfig = input.mode === 'digital_human'
-      ? getReadyDigitalHumanConfig()
-      : null
+    if (input.autoPersona) {
+      if (input.mode !== 'digital_human') throw new Error('自动形象仅支持数字人播报模式')
+      requireReadyDigitalHumanConfig()
+      asset = await importGeneratedDigitalHumanAsset(resolvePersonaQuery(input))
+    } else {
+      if (input.assetIds.length !== 1) {
+        throw new Error(`${input.mode} 模式需要选择一个素材`)
+      }
+      asset = assetById(input.assetIds[0], input.mode)
+    }
+
+    let externalConfig: ReadyDigitalHumanConfig | null = null
+    let externalInput = input
+    if (input.mode === 'digital_human') {
+      externalConfig = getReadyDigitalHumanConfig()
+      if (externalConfig) {
+        externalInput = await ensureOriginalAudio(input, paths.originalAudioPath)
+      }
+    }
+
     if (externalConfig) {
       if (externalConfig.provider === 'd_id') {
-        await runDIdDigitalHuman(input, asset, externalConfig, paths.rawOutputPath)
+        await runDIdDigitalHuman(externalInput, asset, externalConfig, paths.rawOutputPath)
       } else {
-        const providerArgs = fillDigitalHumanArgs(input, asset, externalConfig, paths.rawOutputPath)
+        const providerArgs = fillDigitalHumanArgs(externalInput, asset, externalConfig, paths.rawOutputPath)
         await runCommand(externalConfig.command, providerArgs, externalConfig.timeoutMs)
       }
       if (!fs.existsSync(paths.rawOutputPath) || fs.statSync(paths.rawOutputPath).size === 0) {
@@ -604,9 +708,12 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
       }
       await runFfmpeg(buildExternalPostprocessArgs(paths.rawOutputPath, outputPath))
       fs.rmSync(paths.rawOutputPath, { force: true })
-    } else {
+    } else if (asset) {
       await runFfmpeg(buildFfmpegArgs(input, asset, outputPath))
+    } else {
+      throw new Error('生成素材不存在')
     }
+
     const run: GenerationRun = {
       id: runId,
       taskId: input.taskId,
@@ -614,10 +721,10 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
       mode: input.mode,
       outputPath,
       sourcePath: input.sourcePath,
-      assetIds: [asset.id],
+      assetIds: asset ? [asset.id] : [],
       status: 'succeeded',
       message: externalConfig
-        ? `已使用 ${externalConfig.name} 生成；来源：${asset.originalSource}；授权：${asset.license}`
+        ? `已使用 ${externalConfig.name} 生成；原音频口型；来源：${asset.originalSource}；授权：${asset.license}`
         : `已生成，来源：${asset.originalSource}；授权：${asset.license}`,
       createdAt: startedAt
     }
@@ -633,7 +740,7 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
       mode: input.mode,
       outputPath,
       sourcePath: input.sourcePath,
-      assetIds: [asset.id],
+      assetIds: asset ? [asset.id] : input.assetIds,
       status: 'failed',
       message,
       createdAt: startedAt
@@ -644,7 +751,6 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
     throw error
   }
 }
-
 export function resetGenerationStoreForTests(): void {
   store = null
 }

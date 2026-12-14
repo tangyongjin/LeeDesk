@@ -53,6 +53,7 @@ afterEach(() => {
   vi.resetModules()
   vi.unstubAllGlobals()
   delete process.env.D_ID_API_KEY
+  delete process.env.AI_PERSONA_IMAGE_BASE
   delete process.env.WB_ROOT
   delete process.env.FFMPEG_BIN
   fs.rmSync(root, { recursive: true, force: true })
@@ -263,6 +264,118 @@ test('D-ID 云端数字人通过上传 / 创建 / 轮询 / 下载生成', async 
   expect(run.message).toContain('D-ID Human')
   const auth = (fetchMock.mock.calls[2][1] as RequestInit).headers as Record<string, string>
   expect(auth.Authorization).toBe('Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ=')
+  expect(listGenerationRuns()[0].status).toBe('succeeded')
+})
+
+test('自动形象联网登记后交给 D-ID 并用原音频驱动', async () => {
+  process.env.AI_PERSONA_IMAGE_BASE = 'https://persona.example'
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'digital-human.json'), JSON.stringify({
+    enabled: true,
+    provider: 'd_id',
+    name: 'D-ID Human',
+    apiKey: 'test-user:test-password',
+    pollIntervalMs: 0,
+    timeoutMs: 1000
+  }))
+  const audio = mediaFile('voice.wav')
+  const taskDir = path.join(root, 'task')
+  fs.mkdirSync(taskDir)
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof URL ? input.toString() : String(input)
+    const method = init?.method ?? 'GET'
+    if (url.startsWith('https://persona.example/prompt/') && method === 'GET') {
+      return new Response(new Uint8Array(2048).fill(7), { headers: { 'content-type': 'image/jpeg' } })
+    }
+    if (url === 'https://api.d-id.com/images' && method === 'POST') {
+      return new Response(JSON.stringify({ url: 'https://did.example/image.png' }), { status: 201 })
+    }
+    if (url === 'https://api.d-id.com/audios' && method === 'POST') {
+      return new Response(JSON.stringify({ url: 'https://did.example/audio.wav' }), { status: 201 })
+    }
+    if (url === 'https://api.d-id.com/talks' && method === 'POST') {
+      return new Response(JSON.stringify({ id: 'talk-auto', status: 'created' }), { status: 201 })
+    }
+    if (url === 'https://api.d-id.com/talks/talk-auto') {
+      return new Response(JSON.stringify({ status: 'done', result_url: 'https://did.example/result.mp4' }))
+    }
+    if (url === 'https://did.example/result.mp4') return new Response('d-id video')
+    throw new Error(`unexpected fetch: ${method} ${url}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  spawnMock.mockImplementation(() => fakeChild(0))
+  const { createGenerationRun, listGenerationAssets, listGenerationRuns } = await import('../src/main/generation')
+
+  const run = await createGenerationRun({
+    taskId: 'task-1',
+    taskName: '鬼话闲谈',
+    taskDir,
+    sourcePath: audio,
+    mode: 'digital_human',
+    assetIds: [],
+    autoPersona: true,
+    personaQuery: '法师讲述民间故事'
+  })
+
+  expect(fetchMock).toHaveBeenCalledTimes(6)
+  expect(fetchMock.mock.calls[0][0]).toContain('https://persona.example/prompt/')
+  const assets = listGenerationAssets()
+  expect(assets[0].kind).toBe('digital_human')
+  expect(assets[0].tags).toContain('自动形象')
+  expect(assets[0].tags).toContain('AI 合成')
+  expect(assets[0].license).toContain('未使用真人肖像')
+  const talkInit = fetchMock.mock.calls[3][1] as RequestInit
+  const body = JSON.parse(String(talkInit.body)) as { script: { type: string; audio_url: string } }
+  expect(body.script.type).toBe('audio')
+  expect(body.script.audio_url).toBe('https://did.example/audio.wav')
+  expect(run.message).toContain('原音频口型')
+  expect(listGenerationRuns()[0].status).toBe('succeeded')
+})
+
+test('外部模型处理视频切片时先提取原音频', async () => {
+  const asset = await importAsset('digital_human')
+  const source = mediaFile('clip.mp4')
+  const taskDir = path.join(root, 'task')
+  fs.mkdirSync(taskDir)
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  const command = path.join(root, 'model-runner')
+  fs.writeFileSync(command, 'model runner')
+  fs.writeFileSync(path.join(workspace, 'config', 'digital-human.json'), JSON.stringify({
+    enabled: true,
+    name: 'Test Human Model',
+    command,
+    args: ['--image', '{assetPath}', '--audio', '{audioPath}', '--output', '{rawOutputPath}'],
+    timeoutMs: 900000
+  }))
+  spawnMock.mockImplementation((binary: string, args: string[]) => {
+    const argv = args as string[]
+    if (binary === 'ffmpeg' && argv.includes('-vn')) {
+      fs.writeFileSync(argv[argv.length - 1], 'extracted original audio')
+    }
+    if (binary === command) {
+      fs.writeFileSync(argv[argv.length - 1], 'raw digital human video')
+    }
+    return fakeChild(0)
+  })
+  const { createGenerationRun, listGenerationRuns } = await import('../src/main/generation')
+
+  const run = await createGenerationRun({
+    taskId: 'task-1',
+    taskName: 'demo',
+    taskDir,
+    sourcePath: source,
+    mode: 'digital_human',
+    assetIds: [asset.id]
+  })
+
+  expect(spawnMock).toHaveBeenCalledTimes(3)
+  const extractionArgv = spawnMock.mock.calls[0][1] as string[]
+  expect(extractionArgv).toContain('-vn')
+  expect(extractionArgv).toContain('pcm_s16le')
+  const modelArgv = spawnMock.mock.calls[1][1] as string[]
+  expect(modelArgv).toContain(asset.path)
+  expect(modelArgv.some((arg) => arg.endsWith('.wav'))).toBe(true)
+  expect(run.message).toContain('原音频口型')
   expect(listGenerationRuns()[0].status).toBe('succeeded')
 })
 
