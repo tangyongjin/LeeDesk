@@ -3,17 +3,9 @@
 > 每次开发告一段落，更新此文档，方便下次（或他人）快速接手。
 
 ## 当前状态
-- 需求已合并为 v1.2：常驻桌面工作台、发布自动化、生成增强、数据运营均在最终范围。
-- 003 一期已开发主链路；v1.2 界面骨架已开始补齐，发布与运营能力仍未接入。
-- LeeDesk 已进入「选题工作台」阶段。
-- 支持独立灵感池、选题素材库、链接素材、多内容产出。
-- `npm run dev` 可启动。
-- 数据保存在 `data/leedesk.json`；本地素材采用「引用原位置」。
-- 新增：**视频播客自动化工作台（003）**一期已建成。
-  - 引擎：独立 Agent Skill `~/.agents/skills/media-workbench/`（转写/正片/切片/草稿脚本，uv 环境）
-  - 界面（新增常驻 UI）：LeeDesk 侧边栏「视频工作台」页，main 进程 spawn 引擎脚本，任务实时推送
-  - 工作区在本仓库 `workbench/` 目录（inbox/output/config/tasks.json，见 003 需求文档）
-
+- 工程结构已迁移：应用代码与依赖位于 `app/`，媒体工作区保持根目录 `workbench/`，选题运行数据保持 `data/`。
+- `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
+- 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 ## 已完成
 ### 003 视频播客自动化工作台一期（2026-12-13）
 - Skill：`media-workbench`（SKILL.md + scripts，uv 管理独立 Python 3.12 环境）

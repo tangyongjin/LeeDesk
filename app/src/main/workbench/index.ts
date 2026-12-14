@@ -16,7 +16,11 @@ import type {
 } from '../../shared/types'
 import { emptyWbCopy } from '../../shared/types'
 
-const WORKSPACE = process.env['WB_ROOT'] ?? path.join(app.getAppPath(), 'workbench')
+const PROJECT_ROOT = path.resolve(app.getAppPath(), '..')
+const WORKSPACE = process.env['WB_ROOT']
+  ?? (app.isPackaged
+    ? path.join(app.getPath('userData'), 'workbench')
+    : path.join(PROJECT_ROOT, 'workbench'))
 const SKILL_SCRIPTS = path.join(os.homedir(), '.agents/skills/media-workbench/scripts')
 const UV_BIN = fs.existsSync(path.join(os.homedir(), '.local/bin/uv'))
   ? path.join(os.homedir(), '.local/bin/uv')

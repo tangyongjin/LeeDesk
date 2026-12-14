@@ -60,7 +60,7 @@ const extensionKinds: Record<string, AssetKind> = {
 function getStorePath(): string {
   const dataDir = app.isPackaged
     ? app.getPath('userData')
-    : path.join(process.cwd(), 'data')
+    : path.resolve(app.getAppPath(), '..', 'data')
   fs.mkdirSync(dataDir, { recursive: true })
   return path.join(dataDir, 'leedesk.json')
 }
