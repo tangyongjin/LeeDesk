@@ -724,6 +724,9 @@ function AnalyticsCommentRow(props: {
       <div className="wb-file-actions">
         <button type="button" disabled={busy} onClick={() => void run(() => window.leedesk.wbSuggestCommentReply(comment.id, reply))}>保存建议</button>
         <button type="button" disabled={busy || !reply.trim()} onClick={() => void run(() => window.leedesk.wbConfirmCommentReply(comment.id, reply))}>人工确认</button>
+        {comment.status === 'confirmed' && (
+          <button type="button" disabled={busy} onClick={() => void run(() => window.leedesk.wbSendCommentReply(comment.id))}>发送已确认回复</button>
+        )}
         <button type="button" disabled={busy} onClick={() => void run(() => window.leedesk.wbSkipComment(comment.id))}>跳过</button>
       </div>
       {comment.confirmedAt && <small>人工确认时间：{formatTime(comment.confirmedAt)}</small>}

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { deflateSync } from 'node:zlib'
+import type { CommentSender } from '../../analytics'
 import type { PublishAdapter, PublishAdapterInput, PublishAdapterResult } from '../index'
 
 interface WeChatConfig {
@@ -285,6 +286,33 @@ export function createWeChatServiceAdapter(): PublishAdapter {
           ? `服务号发布任务已提交：${published.publish_id}`
           : '服务号发布任务已提交'
       }
+    }
+  }
+}
+
+export function createWeChatCommentSender(): CommentSender {
+  return {
+    async send(input) {
+      const config = getWeChatConfig()
+      if (!config) {
+        throw new Error('服务号未配置，请先在 workbench/config/service-account.json 设置 appId 与 appSecret')
+      }
+      const commentId = input.comment.externalCommentId?.trim()
+      if (!commentId) throw new Error('服务号评论缺少 externalCommentId，不能回复')
+
+      const token = await fetchToken(config)
+      const replyUrl = new URL('/cgi-bin/comment/reply/add', config.apiBase)
+      replyUrl.searchParams.set('access_token', token)
+      const response = await fetch(replyUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          user_comment_id: commentId,
+          content: input.reply
+        })
+      })
+      assertWeChat(await readJson(response), '回复服务号评论')
+      return { message: `服务号评论回复已提交：${commentId}` }
     }
   }
 }

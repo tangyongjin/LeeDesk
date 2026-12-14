@@ -154,6 +154,7 @@ export interface AnalyticsComment {
   author: string
   text: string
   replySuggestion?: string
+  externalCommentId?: string
   status: AnalyticsCommentStatus
   confirmedReply?: string
   confirmedAt?: string

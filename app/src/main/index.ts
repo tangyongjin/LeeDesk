@@ -4,8 +4,9 @@ import { pathToFileURL } from 'node:url'
 import { registerIpc } from './ipc'
 import { getSettings } from './settings'
 import { getWorkspaceInfo, setTasksChangedHandler, startInboxWatcher, stopInboxWatcher } from './workbench'
+import { registerCommentSender } from './analytics'
 import { registerPublishAdapter } from './publish'
-import { createWeChatServiceAdapter } from './publish/adapters/wechat'
+import { createWeChatCommentSender, createWeChatServiceAdapter } from './publish/adapters/wechat'
 import {
   createDouyinRpaAdapter,
   createShipinhaoRpaAdapter,
@@ -88,6 +89,7 @@ app.whenReady().then(() => {
   registerPublishAdapter('xiaohongshu', createXiaohongshuRpaAdapter())
   registerPublishAdapter('shipinhao', createShipinhaoRpaAdapter())
   registerPublishAdapter('fuwuhao', createWeChatServiceAdapter())
+  registerCommentSender('fuwuhao', createWeChatCommentSender())
   registerIpc()
   const win = createWindow()
   const trayIcon = nativeImage.createFromDataURL(

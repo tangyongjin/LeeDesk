@@ -16,6 +16,26 @@ import type {
 
 const PLATFORMS: WbPlatform[] = ['douyin', 'xiaohongshu', 'shipinhao', 'fuwuhao']
 
+export interface CommentSendInput {
+  comment: AnalyticsComment
+  reply: string
+}
+
+export interface CommentSendResult {
+  url?: string
+  message?: string
+}
+
+export interface CommentSender {
+  send(input: CommentSendInput): Promise<CommentSendResult>
+}
+
+const commentSenders = new Map<WbPlatform, CommentSender>()
+
+export function registerCommentSender(platform: WbPlatform, sender: CommentSender): void {
+  commentSenders.set(platform, sender)
+}
+
 interface AnalyticsStore {
   metrics: AnalyticsRecord[]
   comments: AnalyticsComment[]
@@ -114,6 +134,9 @@ function normalizeComment(raw: unknown, index: number): AnalyticsComment {
     text,
     replySuggestion: typeof item.replySuggestion === 'string' && item.replySuggestion.trim()
       ? item.replySuggestion.trim()
+      : undefined,
+    externalCommentId: typeof item.externalCommentId === 'string' && item.externalCommentId.trim()
+      ? item.externalCommentId.trim()
       : undefined,
     status,
     confirmedReply: typeof item.confirmedReply === 'string' && item.confirmedReply.trim()
@@ -326,6 +349,27 @@ export function skipComment(commentId: string): AnalyticsComment {
   return clone(comment)
 }
 
+export async function sendCommentReply(commentId: string): Promise<AnalyticsComment> {
+  const current = load()
+  const comment = current.comments.find((item) => item.id === commentId)
+  if (!comment) throw new Error(`评论不存在：${commentId}`)
+  if (comment.status !== 'confirmed' || !comment.confirmedReply?.trim()) {
+    throw new Error('评论必须先人工确认后才能发送')
+  }
+
+  const sender = commentSenders.get(comment.platform)
+  if (!sender) throw new Error(`${comment.platform} 评论回复发送适配器未接入`)
+
+  const reply = comment.confirmedReply
+  await sender.send({ comment: clone(comment), reply })
+  comment.status = 'sent'
+  comment.sentAt = new Date().toISOString()
+  persist()
+  return clone(comment)
+}
+
 export function resetAnalyticsStoreForTests(): void {
+  commentSenders.clear()
+
   store = null
 }

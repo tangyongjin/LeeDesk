@@ -39,6 +39,7 @@ import {
   getAnalyticsOverview,
   importAnalyticsSnapshot,
   skipComment,
+  sendCommentReply,
   suggestCommentReply
 } from '../analytics'
 import {
@@ -221,6 +222,7 @@ export function registerIpc(): void {
   ipcMain.handle('analytics:confirm-reply', (_event, commentId: string, reply?: string) =>
     confirmCommentReply(commentId, reply))
   ipcMain.handle('analytics:skip-comment', (_event, commentId: string) => skipComment(commentId))
+  ipcMain.handle('analytics:send-reply', (_event, commentId: string) => sendCommentReply(commentId))
 
   // ===== 生成增强 =====
   ipcMain.handle('generation:list-assets', () => listGenerationAssets())

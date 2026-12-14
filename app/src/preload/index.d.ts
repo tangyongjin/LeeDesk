@@ -82,6 +82,7 @@ export interface LeeDeskAPI {
   wbImportAnalyticsSnapshot: () => Promise<AnalyticsOverview | null>
   wbSuggestCommentReply: (commentId: string, reply: string) => Promise<AnalyticsComment>
   wbConfirmCommentReply: (commentId: string, reply?: string) => Promise<AnalyticsComment>
+  wbSendCommentReply: (commentId: string) => Promise<AnalyticsComment>
   wbSkipComment: (commentId: string) => Promise<AnalyticsComment>
   wbListGenerationAssets: () => Promise<GenerationAsset[]>
   wbListGenerationRuns: () => Promise<GenerationRun[]>

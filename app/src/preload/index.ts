@@ -73,6 +73,8 @@ contextBridge.exposeInMainWorld('leedesk', {
     ipcRenderer.invoke('analytics:suggest-reply', commentId, reply),
   wbConfirmCommentReply: (commentId: string, reply?: string): Promise<AnalyticsComment> =>
     ipcRenderer.invoke('analytics:confirm-reply', commentId, reply),
+  wbSendCommentReply: (commentId: string): Promise<AnalyticsComment> =>
+    ipcRenderer.invoke('analytics:send-reply', commentId),
   wbSkipComment: (commentId: string): Promise<AnalyticsComment> =>
     ipcRenderer.invoke('analytics:skip-comment', commentId),
   wbListGenerationAssets: (): Promise<GenerationAsset[]> => ipcRenderer.invoke('generation:list-assets'),
