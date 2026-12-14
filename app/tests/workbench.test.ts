@@ -131,3 +131,47 @@ test('工作台 inbox、外部素材、确认与忽略非媒体文件流程', as
   expect(workbench.scanInbox()).toEqual([])
   expect(fs.existsSync(notesPath)).toBe(true)
 })
+
+test('inbox 文件事件稳定后自动创建任务且忽略非媒体文件', async () => {
+  const workbench = await loadWorkbench()
+
+  let inboxListener: ((event: string, filename?: string | null) => void) | null = null
+  const fakeWatcher = { close: vi.fn() } as unknown as fs.FSWatcher
+  const watchSpy = vi.spyOn(fs, 'watch').mockImplementation(((_root: fs.PathLike, _options: unknown, listener: unknown) => {
+    inboxListener = listener as (event: string, filename?: string | null) => void
+    return fakeWatcher
+  }) as unknown as typeof fs.watch)
+
+  workbench.startInboxWatcher()
+  expect(fs.watch).toHaveBeenCalledWith(
+    path.join(workspace, 'inbox'),
+    { persistent: false },
+    expect.any(Function)
+  )
+
+  fs.writeFileSync(path.join(workspace, 'inbox', 'notes.txt'), 'text')
+  inboxListener?.('rename', 'notes.txt')
+  fs.writeFileSync(path.join(workspace, 'inbox', 'auto-video.mp4'), 'video')
+  inboxListener?.('rename', 'auto-video.mp4')
+  inboxListener?.('rename', 'auto-video.mp4')
+
+  await vi.waitFor(() => {
+    expect(workbench.listTasks()).toHaveLength(1)
+  })
+  const task = workbench.listTasks()[0]
+  expect(task.name).toBe('auto-video')
+  expect(task.sourcePath).toBe(path.join(task.dir, 'auto-video.mp4'))
+  expect(engine.spawn).toHaveBeenCalledTimes(1)
+  expect(fs.existsSync(path.join(workspace, 'inbox', 'notes.txt'))).toBe(true)
+  expect(fs.existsSync(path.join(workspace, 'inbox', 'auto-video.mp4'))).toBe(false)
+
+  workbench.stopInboxWatcher()
+  expect(fakeWatcher.close).toHaveBeenCalledTimes(1)
+
+  fs.writeFileSync(path.join(workspace, 'inbox', 'after-stop.mp4'), 'video')
+  inboxListener?.('rename', 'after-stop.mp4')
+  await new Promise((resolve) => setTimeout(resolve, 360))
+  expect(workbench.listTasks()).toHaveLength(1)
+  expect(fs.existsSync(path.join(workspace, 'inbox', 'after-stop.mp4'))).toBe(true)
+  watchSpy.mockRestore()
+})

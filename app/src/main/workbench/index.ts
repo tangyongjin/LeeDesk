@@ -42,6 +42,13 @@ const PLATFORMS: Array<{ key: keyof WbCopy; label: string; file: string }> = [
 let tasks: WorkbenchTask[] = []
 let tasksChangedHandler: (() => void) | null = null
 
+const INBOX_EVENT_DELAY_MS = 180
+const INBOX_STABLE_DELAY_MS = 120
+let inboxWatcher: fs.FSWatcher | null = null
+let inboxScanTimer: NodeJS.Timeout | null = null
+let inboxWatchActive = false
+let inboxScanning = false
+
 // ---------- 持久化 ----------
 
 export function loadTasks(): void {
@@ -497,7 +504,12 @@ export function listInbox(): WbMaterialFile[] {
     .filter((item) => item.isFile() && !item.name.startsWith('.'))
     .map((item) => {
       const filePath = path.join(inbox, item.name)
-      const stat = fs.statSync(filePath)
+      let stat: fs.Stats
+      try {
+        stat = fs.statSync(filePath)
+      } catch {
+        return null
+      }
       const extension = path.extname(item.name).toLowerCase()
       const hasVideo = VIDEO_EXTS.has(extension)
       return {
@@ -510,6 +522,7 @@ export function listInbox(): WbMaterialFile[] {
         updatedAt: stat.mtime.toISOString()
       }
     })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
@@ -591,6 +604,63 @@ export function scanInbox(): WorkbenchTask[] {
     if (task) created.push(task)
   }
   return created
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => { setTimeout(resolve, ms) })
+}
+
+async function scanStableInbox(): Promise<void> {
+  if (inboxScanning || !inboxWatchActive) return
+  inboxScanning = true
+  try {
+    await delay(INBOX_EVENT_DELAY_MS)
+    if (!inboxWatchActive) return
+
+    const first = listInbox().filter((item) => item.recognized)
+    await delay(INBOX_STABLE_DELAY_MS)
+    if (!inboxWatchActive) return
+
+    const firstSizes = new Map(first.map((item) => [item.path, item.size]))
+    for (const item of listInbox()) {
+      if (!item.recognized) continue
+      if (firstSizes.get(item.path) !== item.size) continue
+      createTask(item.path)
+    }
+  } finally {
+    inboxScanning = false
+  }
+}
+
+function scheduleInboxScan(): void {
+  if (inboxScanTimer) clearTimeout(inboxScanTimer)
+  inboxScanTimer = setTimeout(() => {
+    inboxScanTimer = null
+    void scanStableInbox()
+  }, INBOX_EVENT_DELAY_MS)
+}
+
+export function startInboxWatcher(): void {
+  if (inboxWatcher) return
+  const inbox = path.join(WORKSPACE, 'inbox')
+  fs.mkdirSync(inbox, { recursive: true })
+  try {
+    inboxWatcher = fs.watch(inbox, { persistent: false }, () => scheduleInboxScan())
+    inboxWatchActive = true
+  } catch {
+    inboxWatcher = null
+    inboxWatchActive = false
+  }
+}
+
+export function stopInboxWatcher(): void {
+  inboxWatchActive = false
+  if (inboxScanTimer) {
+    clearTimeout(inboxScanTimer)
+    inboxScanTimer = null
+  }
+  inboxWatcher?.close()
+  inboxWatcher = null
 }
 
 export { PLATFORMS }

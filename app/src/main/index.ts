@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerIpc } from './ipc'
 import { getSettings } from './settings'
-import { getWorkspaceInfo, setTasksChangedHandler } from './workbench'
+import { getWorkspaceInfo, setTasksChangedHandler, startInboxWatcher, stopInboxWatcher } from './workbench'
 import { registerPublishAdapter } from './publish'
 import { createWeChatServiceAdapter } from './publish/adapters/wechat'
 import {
@@ -101,6 +101,7 @@ app.whenReady().then(() => {
   ]))
   tray.on('click', () => win?.show())
   setTasksChangedHandler(updateTrayBadge)
+  startInboxWatcher()
   updateTrayBadge()
   app.setLoginItemSettings({ openAtLogin: getSettings().openAtLogin })
   app.on('activate', () => {
@@ -113,5 +114,6 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  stopInboxWatcher()
   quitting = true
 })
