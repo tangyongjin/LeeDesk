@@ -165,6 +165,54 @@ function checkRpaProfiles(workspaceRoot: string, platform: NodeJS.Platform): Env
   })
 }
 
+function checkServiceAccountFileMode(workspaceRoot: string, platform: NodeJS.Platform): EnvironmentCheck {
+  if (platform === 'win32') {
+    return {
+      id: 'service-account-file-mode',
+      label: '服务号配置权限',
+      status: 'ready',
+      detail: 'Windows 不按 POSIX 文件 mode 检查'
+    }
+  }
+
+  const configPath = path.join(workspaceRoot, 'config', 'service-account.json')
+  if (!fs.existsSync(configPath)) {
+    return {
+      id: 'service-account-file-mode',
+      label: '服务号配置权限',
+      status: 'ready',
+      detail: '凭据文件未创建，暂无权限风险'
+    }
+  }
+
+  try {
+    const mode = fs.statSync(configPath).mode & 0o777
+    if (mode === 0o600) {
+      return {
+        id: 'service-account-file-mode',
+        label: '服务号配置权限',
+        status: 'ready',
+        detail: '0600（仅当前用户可读写）'
+      }
+    }
+
+    return {
+      id: 'service-account-file-mode',
+      label: '服务号配置权限',
+      status: 'attention',
+      detail: `当前权限 ${mode.toString(8).padStart(4, '0')}，其他用户可能可读`,
+      remediation: '执行 chmod 600 workbench/config/service-account.json'
+    }
+  } catch {
+    return {
+      id: 'service-account-file-mode',
+      label: '服务号配置权限',
+      status: 'attention',
+      detail: '无法读取凭据文件权限'
+    }
+  }
+}
+
 function checkServiceAccount(workspaceRoot: string, env: NodeJS.ProcessEnv): EnvironmentCheck {
   const configPath = path.join(workspaceRoot, 'config', 'service-account.json')
   let appId = env.WECHAT_APP_ID || ''
@@ -237,7 +285,8 @@ export async function collectEnvironmentReadiness(options: ReadinessOptions = {}
     checkChromium(chromiumPath),
     checkFfmpeg(env, commandStatus),
     ...checkRpaProfiles(workspaceRoot, platform),
-    checkServiceAccount(workspaceRoot, env)
+    checkServiceAccount(workspaceRoot, env),
+    checkServiceAccountFileMode(workspaceRoot, platform)
   ]
 
   return {
