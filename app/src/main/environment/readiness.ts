@@ -184,11 +184,22 @@ function checkServiceAccount(workspaceRoot: string, env: NodeJS.ProcessEnv): Env
   }
 
   if (appId && appSecret) {
+    const looksLikeAppId = /^wx[0-9a-zA-Z]{16}$/.test(appId)
+    if (looksLikeAppId) {
+      return {
+        id: 'service-account',
+        label: '服务号凭据',
+        status: 'ready',
+        detail: `${source} 已配置`
+      }
+    }
+
     return {
       id: 'service-account',
       label: '服务号凭据',
-      status: 'ready',
-      detail: `${source} 已配置`
+      status: 'attention',
+      detail: `${source} 已填写，但 AppID 格式不像标准服务号 AppID`,
+      remediation: '确认使用「wx」开头的 18 位 AppID；不要填写 AppSecret 或普通账号名。'
     }
   }
 

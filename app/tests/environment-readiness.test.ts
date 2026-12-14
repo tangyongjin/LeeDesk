@@ -26,7 +26,7 @@ test('本机依赖、工作区、profile 与服务号凭据齐备时判定就绪
   const browserPath = path.join(root, 'chromium')
   fs.writeFileSync(browserPath, '')
   fs.writeFileSync(path.join(workspace, 'config', 'service-account.json'), JSON.stringify({
-    appId: 'test-app-id',
+    appId: 'wx1234567890abcdef',
     appSecret: 'test-secret'
   }))
 
@@ -44,6 +44,36 @@ test('本机依赖、工作区、profile 与服务号凭据齐备时判定就绪
   const service = result.checks.find((check) => check.id === 'service-account')
   expect(service?.detail).not.toContain('test-app-id')
   expect(service?.detail).not.toContain('test-secret')
+})
+
+test('AppID 格式异常时提示注意且不输出凭据', async () => {
+  for (const dir of ['config', 'inbox', 'output', 'publish', 'rpa-profiles', 'generation', 'analytics']) {
+    fs.mkdirSync(path.join(workspace, dir), { recursive: true })
+  }
+  for (const platform of ['douyin', 'xiaohongshu', 'shipinhao']) {
+    fs.mkdirSync(path.join(workspace, 'rpa-profiles', platform), { recursive: true })
+  }
+  const browserPath = path.join(root, 'chromium')
+  fs.writeFileSync(browserPath, '')
+  fs.writeFileSync(path.join(workspace, 'config', 'service-account.json'), JSON.stringify({
+    appId: 'wrong-app-id',
+    appSecret: 'secret-value'
+  }))
+
+  const result = await collectEnvironmentReadiness({
+    appRoot: path.join(root, 'app'),
+    workspaceRoot: workspace,
+    platform: 'darwin',
+    nodeVersion: '22.20.0',
+    chromiumExecutablePath: browserPath,
+    commandStatus: () => 0
+  })
+
+  const service = result.checks.find((check) => check.id === 'service-account')
+  expect(service?.status).toBe('attention')
+  expect(service?.detail).toContain('AppID 格式不像标准服务号 AppID')
+  expect(service?.detail).not.toContain('wrong-app-id')
+  expect(service?.detail).not.toContain('secret-value')
 })
 
 test('缺少运行件、目录、profile 或凭据时给出明确阻塞项', async () => {
