@@ -161,6 +161,7 @@ function TaskCard(props: {
   const [clips, setClips] = useState<WbClip[]>(task.clips)
   const [copy, setCopy] = useState<WbCopy>(task.copy)
   const [clipTab, setClipTab] = useState<'clips' | 'copy'>('clips')
+  const masterPath = task.masterPath ?? (task.hasVideo ? task.sourcePath : '')
 
   useEffect(() => {
     setClips(task.clips)
@@ -271,6 +272,21 @@ function TaskCard(props: {
               ×
             </button>
           </div>
+          {masterPath && (
+            <section className="wb-master-file">
+              <div>
+                <strong>{task.masterPath ? '成片文件' : '源素材文件'}</strong>
+                <code title={masterPath}>{masterPath}</code>
+              </div>
+              <button
+                type="button"
+                onClick={() => void api.wbReveal(masterPath)}
+              >
+                打开文件
+              </button>
+            </section>
+          )}
+
           <div className="wb-toolbar">
             <button type="button" onClick={() => void api.wbReveal(task.dir)}>
               打开产物目录

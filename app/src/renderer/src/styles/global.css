@@ -1012,6 +1012,34 @@ textarea {
 }
 
 /* confirmation side panel */
+.wb-master-file {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.wb-master-file strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.wb-master-file code {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--wb-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.wb-master-file button {
+  flex: none;
+}
+
 .wb-task.expanded::before {
   content: '';
   position: fixed;
