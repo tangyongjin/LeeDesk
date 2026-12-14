@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check:environment": "node --experimental-strip-types scripts/check-environment.ts"
+    "check:environment": "node --experimental-strip-types scripts/check-environment.ts",
+    "verify": "npm run typecheck && npm test -- --run && npm run build && npm run check:environment"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
