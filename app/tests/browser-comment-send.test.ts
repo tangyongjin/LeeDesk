@@ -18,6 +18,8 @@ let workspace = ''
 function createContext() {
   const page = {
     goto: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
     waitForSelector: vi.fn(),
     fill: vi.fn(),
     locator: vi.fn(() => ({ last: () => ({ click: vi.fn() }) })),
@@ -56,6 +58,20 @@ function writeConfig(): void {
       replyInputSelector: '[data-test=reply]',
       submitSelector: '[data-test=submit]',
       successSelector: '[data-test=success]'
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'comment-rpa.json'), JSON.stringify(config))
+}
+
+function writeDouyinManageConfig(): void {
+  const config = {
+    douyin: {
+      mode: 'douyin-comment-manage',
+      commentUrlTemplate: 'https://creator.douyin.com/creator-micro/interactive/comment',
+      replyInputSelector: 'div[placeholder^="回复 @"][contenteditable="true"]',
+      submitSelector: 'button:has-text("发送")',
+      successSelector: '[data-test=douyin-reply-success]'
     }
   }
   fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
@@ -197,4 +213,172 @@ test('提交按钮失败时返回可定位错误', async () => {
   await expect(sender.send({ comment: comment(), reply: '测试回复' }))
     .rejects.toThrow('douyin 评论回复发送失败：submit button not found')
   expect(page.fill).toHaveBeenCalledWith('[data-test=reply]', '测试回复')
+})
+
+test('抖音管理页模式按作品和评论 ID 精确回复', async () => {
+  writeDouyinManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const page = {
+    goto: vi.fn(),
+    on: vi.fn((_event: string, handler: (response: unknown) => Promise<void>) => {
+      void handler({
+        url: () => 'https://creator.douyin.com/aweme/v1/creator/item/list/',
+        json: async () => ({
+          item_info_list: [{ item_id_plain: 'content-1', title: '目标作品' }]
+        })
+      })
+    }),
+    off: vi.fn(),
+    getByRole: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    getByText: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    waitForSelector: vi.fn().mockResolvedValue({}),
+    fill: vi.fn(),
+    evaluate: vi.fn()
+      .mockResolvedValueOnce({ author: '@凯哥', text: '不错不错' }),
+    locator: vi.fn(() => ({
+      first: () => ({ click: vi.fn(), waitFor: vi.fn() }),
+      last: () => ({ click: vi.fn(), fill: vi.fn() })
+    })),
+    url: vi.fn(() => 'https://creator.douyin.com/creator-micro/interactive/comment')
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('douyin')
+
+  const result = await sender.send({ comment: comment(), reply: '测试回复' })
+
+  expect(page.on).toHaveBeenCalledWith('response', expect.any(Function))
+  expect(page.locator).toHaveBeenCalledWith('button:has-text("选择作品")')
+  expect(page.getByRole).toHaveBeenCalledWith('button', { name: '目标作品' })
+  expect(page.waitForSelector).toHaveBeenCalledWith(
+    'div[placeholder^="回复 @"][contenteditable="true"]',
+    expect.anything()
+  )
+  expect(page.locator).toHaveBeenCalledWith('div[placeholder^="回复 @"][contenteditable="true"]')
+  expect(page.locator).toHaveBeenCalledWith('button:has-text("发送")')
+  expect(page.waitForSelector).toHaveBeenCalledWith('[data-test=douyin-reply-success]', expect.anything())
+  expect(result.message).toContain('评论回复已提交并确认')
+  expect(context.close).not.toHaveBeenCalled()
+})
+
+test('抖音评论缺少作品 ID 时不启动浏览器', async () => {
+  writeDouyinManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const data = comment()
+  data.contentId = undefined
+  const sender = createBrowserCommentSender('douyin')
+
+  await expect(sender.send({ comment: data, reply: '测试回复' }))
+    .rejects.toThrow('douyin 评论缺少 contentId')
+  expect(launchPersistentContext).not.toHaveBeenCalled()
+})
+
+test('抖音管理页模式跨响应等待目标作品', async () => {
+  writeDouyinManageConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const responses = [
+    {
+      url: () => 'https://creator.douyin.com/aweme/v1/creator/item/list/',
+      json: async () => ({
+        has_more: true,
+        item_info_list: [{ item_id_plain: 'latest-1', title: '最新作品' }]
+      })
+    },
+    {
+      url: () => 'https://creator.douyin.com/aweme/v1/creator/item/list/',
+      json: async () => ({
+        has_more: false,
+        item_info_list: [{ item_id_plain: 'content-1', title: '目标作品' }]
+      })
+    }
+  ]
+  const page = {
+    goto: vi.fn(),
+    on: vi.fn((_event: string, handler: (response: unknown) => Promise<void>) => {
+      for (const response of responses) void handler(response)
+    }),
+    off: vi.fn(),
+    getByRole: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    getByText: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    waitForSelector: vi.fn().mockResolvedValue({}),
+    fill: vi.fn(),
+    evaluate: vi.fn()
+      .mockResolvedValueOnce({ author: '@凯哥', text: '不错不错' }),
+    locator: vi.fn(() => ({
+      first: () => ({ click: vi.fn(), waitFor: vi.fn() }),
+      last: () => ({ click: vi.fn(), fill: vi.fn() })
+    })),
+    url: vi.fn(() => 'https://creator.douyin.com/creator-micro/interactive/comment')
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('douyin')
+
+  const result = await sender.send({ comment: comment(), reply: '测试回复' })
+
+  expect(result.message).toContain('评论回复已提交并确认')
+  expect(page.off).toHaveBeenCalledWith('response', expect.any(Function))
+})
+
+test('抖音评论配置检查不填写且不提交回复', async () => {
+  writeDouyinManageConfig()
+  const { checkBrowserCommentRpaConfig } = await import('../src/main/comments/adapters/browser')
+  const page = {
+    goto: vi.fn(),
+    on: vi.fn((_event: string, handler: (response: unknown) => Promise<void>) => {
+      void handler({
+        url: () => 'https://creator.douyin.com/aweme/v1/creator/item/list/',
+        json: async () => ({
+          item_info_list: [{ item_id_plain: 'content-1', title: '目标作品' }]
+        })
+      })
+    }),
+    off: vi.fn(),
+    getByRole: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    getByText: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    waitForSelector: vi.fn().mockResolvedValue({}),
+    fill: vi.fn(),
+    evaluate: vi.fn()
+      .mockResolvedValueOnce({ author: '@凯哥', text: '不错不错' }),
+    locator: vi.fn(() => ({
+      first: () => ({ click: vi.fn(), waitFor: vi.fn() }),
+      last: () => ({ click: vi.fn(), fill: vi.fn(), waitFor: vi.fn() }),
+      count: vi.fn().mockResolvedValue(1)
+    })),
+    url: vi.fn(() => 'https://creator.douyin.com/creator-micro/interactive/comment'),
+    close: vi.fn().mockResolvedValue(undefined)
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+
+  const result = await checkBrowserCommentRpaConfig('douyin', {
+    externalCommentId: 'comment-1',
+    contentId: 'content-1'
+  })
+
+  expect(page.evaluate).toHaveBeenCalledWith(expect.any(Function), 'comment-1')
+  expect(page.waitForSelector).toHaveBeenCalledWith(
+    'div[placeholder^="回复 @"][contenteditable="true"]',
+    expect.anything()
+  )
+  expect(page.locator).toHaveBeenCalledWith('button:has-text("发送")')
+  expect(page.fill).not.toHaveBeenCalled()
+  expect(page.close).toHaveBeenCalledTimes(1)
+  expect(context.close).not.toHaveBeenCalled()
+  expect(result.message).toContain('未填写、未提交回复')
 })
