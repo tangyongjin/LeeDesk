@@ -531,6 +531,7 @@ export async function checkBrowserCommentRpaConfig(
   })
 
   let page: Page | null = null
+  let commentPopup: Page | null = null
   try {
     page = await openRpaCommentPage(platform, url)
     let managedPage: Page | Frame | null = null
@@ -539,7 +540,8 @@ export async function checkBrowserCommentRpaConfig(
       await openDouyinTargetCommentReply(page, externalCommentId)
       managedPage = page
     } else if (config.mode === 'xiaohongshu-comment-manage') {
-      managedPage = await openXiaohongshuTargetCommentReply(page, contentId, externalCommentId)
+      commentPopup = await openXiaohongshuTargetCommentReply(page, contentId, externalCommentId)
+      managedPage = commentPopup
     } else if (config.mode === 'shipinhao-comment-manage') {
       const frame = await getInteractionFrame(page)
       await openShipinhaoTargetCommentReply(frame, contentId, externalCommentId)
@@ -567,6 +569,7 @@ export async function checkBrowserCommentRpaConfig(
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`${platform} 评论发送配置检查失败：${message}`)
   } finally {
+    if (commentPopup) await commentPopup.close().catch(() => undefined)
     if (page) await page.close().catch(() => undefined)
   }
 }
