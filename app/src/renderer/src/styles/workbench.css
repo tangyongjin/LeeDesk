@@ -27,3 +27,9 @@
 .wb-account-list { display: grid; gap: 10px; }
 .wb-account { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--wb-border); border-radius: 10px; padding: 12px; background: var(--wb-panel); }
 .wb-account small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }
+
+.wb-readiness { display: grid; gap: 10px; border-top: 1px solid var(--wb-border); padding-top: 14px; }
+.wb-readiness-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wb-readiness-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--wb-border); border-radius: 10px; padding: 10px; background: var(--wb-panel); }
+.wb-readiness-list li > div { display: grid; gap: 3px; min-width: 0; }
+.wb-readiness-list small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }

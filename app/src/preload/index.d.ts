@@ -23,6 +23,7 @@ import type {
   PublishPackage,
   RpaLoginSession,
   AppSettingsInfo,
+  EnvironmentReadiness,
   WbClip,
   WbCopy,
   WbMaterialFile,
@@ -110,6 +111,7 @@ export interface LeeDeskAPI {
   wbPublishPackage: (packageId: string, platforms: WbPlatform[]) => Promise<PublishPackage>
   wbOpenRpaLogin: (platform: WbPlatform) => Promise<RpaLoginSession>
   wbGetSettings: () => Promise<AppSettingsInfo>
+  wbEnvironmentReadiness: () => Promise<EnvironmentReadiness>
   wbUpdateSettings: (patch: {
     notificationsEnabled?: boolean
     openAtLogin?: boolean

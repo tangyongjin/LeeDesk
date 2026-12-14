@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { app, dialog, ipcMain, shell } from 'electron'
 import { getSettingsInfo, updateSettings } from '../settings'
+import { collectEnvironmentReadiness } from '../environment/readiness'
 import {
   addLink,
   createContentOutput,
@@ -281,6 +282,7 @@ export function registerIpc(): void {
 
   // ===== 桌面通知与设置 =====
   ipcMain.handle('app:get-settings', () => getSettingsInfo())
+  ipcMain.handle('app:get-environment-readiness', () => collectEnvironmentReadiness())
   ipcMain.handle('app:update-settings', (_event, patch: Partial<AppSettings>) => {
     const result = updateSettings(patch)
     app.setLoginItemSettings({ openAtLogin: result.settings.openAtLogin })

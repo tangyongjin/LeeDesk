@@ -12,6 +12,7 @@ import type {
   AnalyticsComment,
   AnalyticsOverview,
   AppSettingsInfo,
+  EnvironmentReadiness,
   CommentRpaCheckInput,
   CommentRpaCheckResult,
   GenerationAsset,
@@ -113,6 +114,8 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbOpenRpaLogin: (platform: WbPlatform): Promise<RpaLoginSession> =>
     ipcRenderer.invoke('publish:rpa-login', platform),
   wbGetSettings: (): Promise<AppSettingsInfo> => ipcRenderer.invoke('app:get-settings'),
+  wbEnvironmentReadiness: (): Promise<EnvironmentReadiness> =>
+    ipcRenderer.invoke('app:get-environment-readiness'),
   wbUpdateSettings: (patch: { notificationsEnabled?: boolean; openAtLogin?: boolean }): Promise<AppSettingsInfo> =>
     ipcRenderer.invoke('app:update-settings', patch),
   wbSubscribe: (cb: () => void) => {

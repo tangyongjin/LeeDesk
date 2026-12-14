@@ -427,6 +427,21 @@ export interface AppSettings {
   openAtLogin: boolean
 }
 
+export type EnvironmentCheckStatus = 'ready' | 'attention' | 'blocked'
+
+export interface EnvironmentCheck {
+  id: string
+  label: string
+  status: EnvironmentCheckStatus
+  detail: string
+  remediation?: string
+}
+
+export interface EnvironmentReadiness {
+  ready: boolean
+  checks: EnvironmentCheck[]
+}
+
 export interface AppSettingsInfo {
   settingsFile: string
   settings: AppSettings

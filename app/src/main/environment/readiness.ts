@@ -2,20 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
-export type EnvironmentCheckStatus = 'ready' | 'attention' | 'blocked'
-
-export type EnvironmentCheck = {
-  id: string
-  label: string
-  status: EnvironmentCheckStatus
-  detail: string
-  remediation?: string
-}
-
-export type EnvironmentReadiness = {
-  ready: boolean
-  checks: EnvironmentCheck[]
-}
+import type { EnvironmentCheck, EnvironmentReadiness } from '../../shared/types'
 
 export type ReadinessOptions = {
   appRoot?: string

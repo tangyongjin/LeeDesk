@@ -6,6 +6,7 @@ import type {
   AnalyticsOverview,
   AppSettingsInfo,
   CommentRpaCheckResult,
+  EnvironmentReadiness,
   GenerationAsset,
   GenerationAssetKind,
   GenerationMode,
@@ -946,6 +947,9 @@ export default function Workbench(): JSX.Element {
   const [commentCheckContentId, setCommentCheckContentId] = useState('')
   const [commentChecking, setCommentChecking] = useState(false)
   const [commentCheckResult, setCommentCheckResult] = useState<CommentRpaCheckResult | null>(null)
+  const [environment, setEnvironment] = useState<EnvironmentReadiness | null>(null)
+  const [environmentChecking, setEnvironmentChecking] = useState(false)
+  const [environmentError, setEnvironmentError] = useState<string | null>(null)
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -975,6 +979,18 @@ export default function Workbench(): JSX.Element {
     setAppSettings(await api.wbGetSettings())
   }, [api])
 
+  const reloadEnvironment = useCallback(async () => {
+    setEnvironmentChecking(true)
+    setEnvironmentError(null)
+    try {
+      setEnvironment(await api.wbEnvironmentReadiness())
+    } catch (error: unknown) {
+      setEnvironmentError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setEnvironmentChecking(false)
+    }
+  }, [api])
+
   const reloadPublishChannels = useCallback(async () => {
     setPublishChannels(await api.wbPublishChannels())
   }, [api])
@@ -990,13 +1006,14 @@ export default function Workbench(): JSX.Element {
     if (view === 'settings') {
       void reloadWorkspace()
       void reloadSettings()
+      void reloadEnvironment()
     }
     if (view === 'publish') {
       void reloadPublishPackages()
       void reloadPublishChannels()
     }
     if (view === 'data') void reloadAnalytics()
-  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels, reloadAnalytics, reloadSettings])
+  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels, reloadAnalytics, reloadSettings, reloadEnvironment])
 
   const create = async (): Promise<void> => {
     setCreating(true)
@@ -1390,6 +1407,36 @@ export default function Workbench(): JSX.Element {
               <div className="wb-setting-grid">
                 <label>设置文件<code>{appSettings?.settingsFile ?? '…'}</code></label>
               </div>
+              <section className="wb-readiness">
+                <div className="wb-section-head">
+                  <h3>真实环境就绪检查</h3>
+                  <button type="button" disabled={environmentChecking} onClick={() => void reloadEnvironment()}>
+                    {environmentChecking ? '检查中…' : '重新检查'}
+                  </button>
+                </div>
+                {environmentError && <div className="wb-status wb-status-failed">{environmentError}</div>}
+                <ul className="wb-readiness-list">
+                  {(environment?.checks ?? []).map((check) => (
+                    <li key={check.id}>
+                      <div>
+                        <strong>{check.label}</strong>
+                        <small>{check.detail}</small>
+                        {check.remediation && <small>处理：{check.remediation}</small>}
+                      </div>
+                      <span className={`wb-status ${check.status === 'ready' ? 'wb-status-succeeded' : check.status === 'attention' ? 'wb-status-pending' : 'wb-status-failed'}`}>
+                        {check.status === 'ready' ? '就绪' : check.status === 'attention' ? '注意' : '阻塞'}
+                      </span>
+                    </li>
+                  ))}
+                  {environment === null && !environmentError && <li><small>{environmentChecking ? '检查中…' : '未检查'}</small></li>}
+                  {environment && (
+                    <li>
+                      <div><small>{environment.ready ? '真实环境就绪检查通过。' : '存在阻塞项；请先处理后重新检查。'}</small></div>
+                      <span className={`wb-status ${environment.ready ? 'wb-status-succeeded' : 'wb-status-failed'}`}>{environment.ready ? '通过' : '未就绪'}</span>
+                    </li>
+                  )}
+                </ul>
+              </section>
               <div className="wb-hint">渲染引擎可在任务内选择 ffmpeg 无头渲染或剪映草稿。</div>
             </section>
           )}

@@ -5,6 +5,7 @@
 ## 当前状态
 - 2026-12-14 真实环境预检完成：Playwright Chromium 与 ffmpeg 已就绪；三平台 profile 目录存在；服务号凭据未检测到，真实 API 验收继续阻塞。
 - 新增 `cd app && npm run check:environment`，可一键检查 Node、工作区、Playwright、ffmpeg、三平台 profile 和服务号凭据状态；不输出凭据值。
+- 设置页新增「真实环境就绪检查」，可界面查看并手动刷新本地运行件与服务号凭据状态；不联网、不输出凭据值。
 - 工程结构已迁移：应用代码与依赖位于 `app/`，媒体工作区保持根目录 `workbench/`，选题运行数据保持 `data/`。
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
