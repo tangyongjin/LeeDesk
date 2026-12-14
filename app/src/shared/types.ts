@@ -442,6 +442,13 @@ export interface EnvironmentReadiness {
   checks: EnvironmentCheck[]
 }
 
+export interface ServiceAccountConnectivity {
+  ok: boolean
+  apiBase?: string
+  tokenExpiresAt?: string
+  message?: string
+}
+
 export interface AppSettingsInfo {
   settingsFile: string
   settings: AppSettings

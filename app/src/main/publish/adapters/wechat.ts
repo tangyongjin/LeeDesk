@@ -149,9 +149,9 @@ function assertWeChat(body: WeChatResponse, action: string): WeChatResponse {
   return body
 }
 
-async function fetchToken(config: WeChatConfig): Promise<string> {
+async function fetchToken(config: WeChatConfig, forceRefresh = false): Promise<string> {
   const now = Date.now()
-  if (tokenCache && tokenCache.expiresAt > now + 60_000) return tokenCache.token
+  if (!forceRefresh && tokenCache && tokenCache.expiresAt > now + 60_000) return tokenCache.token
   const url = new URL('/cgi-bin/token', config.apiBase)
   url.searchParams.set('grant_type', 'client_credential')
   url.searchParams.set('appid', config.appId)
@@ -267,6 +267,25 @@ function escapeHtml(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+export interface WeChatConnectivityResult {
+  apiBase: string
+  tokenExpiresAt: string
+}
+
+export async function checkWeChatServiceAccountConnectivity(): Promise<WeChatConnectivityResult> {
+  const config = getWeChatConfig()
+  if (!config) {
+    throw new Error('服务号未配置，请先在 workbench/config/service-account.json 设置 appId 与 appSecret')
+  }
+
+  const token = await fetchToken(config, true)
+  if (!token) throw new Error('微信 access token 返回为空')
+  return {
+    apiBase: config.apiBase,
+    tokenExpiresAt: new Date(tokenCache?.expiresAt ?? Date.now()).toISOString()
+  }
 }
 
 export function createWeChatServiceAdapter(): PublishAdapter {

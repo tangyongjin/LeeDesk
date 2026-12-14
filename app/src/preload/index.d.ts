@@ -24,6 +24,7 @@ import type {
   RpaLoginSession,
   AppSettingsInfo,
   EnvironmentReadiness,
+  ServiceAccountConnectivity,
   WbClip,
   WbCopy,
   WbMaterialFile,
@@ -112,6 +113,7 @@ export interface LeeDeskAPI {
   wbOpenRpaLogin: (platform: WbPlatform) => Promise<RpaLoginSession>
   wbGetSettings: () => Promise<AppSettingsInfo>
   wbEnvironmentReadiness: () => Promise<EnvironmentReadiness>
+  wbCheckServiceAccountConnectivity: () => Promise<ServiceAccountConnectivity>
   wbUpdateSettings: (patch: {
     notificationsEnabled?: boolean
     openAtLogin?: boolean

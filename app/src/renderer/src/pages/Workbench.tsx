@@ -7,6 +7,7 @@ import type {
   AppSettingsInfo,
   CommentRpaCheckResult,
   EnvironmentReadiness,
+  ServiceAccountConnectivity,
   GenerationAsset,
   GenerationAssetKind,
   GenerationMode,
@@ -950,6 +951,8 @@ export default function Workbench(): JSX.Element {
   const [environment, setEnvironment] = useState<EnvironmentReadiness | null>(null)
   const [environmentChecking, setEnvironmentChecking] = useState(false)
   const [environmentError, setEnvironmentError] = useState<string | null>(null)
+  const [serviceChecking, setServiceChecking] = useState(false)
+  const [serviceConnectivity, setServiceConnectivity] = useState<ServiceAccountConnectivity | null>(null)
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -977,6 +980,18 @@ export default function Workbench(): JSX.Element {
 
   const reloadSettings = useCallback(async () => {
     setAppSettings(await api.wbGetSettings())
+  }, [api])
+
+  const checkServiceConnectivity = useCallback(async () => {
+    setServiceChecking(true)
+    setServiceConnectivity(null)
+    try {
+      setServiceConnectivity(await api.wbCheckServiceAccountConnectivity())
+    } catch (error: unknown) {
+      setServiceConnectivity({ ok: false, message: error instanceof Error ? error.message : String(error) })
+    } finally {
+      setServiceChecking(false)
+    }
   }, [api])
 
   const reloadEnvironment = useCallback(async () => {
@@ -1436,6 +1451,28 @@ export default function Workbench(): JSX.Element {
                     </li>
                   )}
                 </ul>
+              </section>
+              <section className="wb-readiness">
+                <div className="wb-section-head">
+                  <h3>服务号连通性</h3>
+                  <button type="button" disabled={serviceChecking} onClick={() => void checkServiceConnectivity()}>
+                    {serviceChecking ? '检查中…' : '检查微信 API'}
+                  </button>
+                </div>
+                {serviceConnectivity ? (
+                  <div className="wb-readiness-list">
+                    <li>
+                      <div>
+                        <strong>{serviceConnectivity.ok ? '微信 API 可访问' : '微信 API 阻塞'}</strong>
+                        <small>{serviceConnectivity.ok ? `API 地址：${serviceConnectivity.apiBase ?? ''}` : serviceConnectivity.message ?? ''}</small>
+                        {serviceConnectivity.ok && serviceConnectivity.tokenExpiresAt && <small>Token 到期：{formatTime(serviceConnectivity.tokenExpiresAt)}</small>}
+                      </div>
+                      <span className={`wb-status ${serviceConnectivity.ok ? 'wb-status-succeeded' : 'wb-status-failed'}`}>{serviceConnectivity.ok ? '通过' : '失败'}</span>
+                    </li>
+                  </div>
+                ) : (
+                  <div className="wb-hint">只请求 access token，不发布、不拉评论、不显示 token。</div>
+                )}
               </section>
               <div className="wb-hint">渲染引擎可在任务内选择 ffmpeg 无头渲染或剪映草稿。</div>
             </section>

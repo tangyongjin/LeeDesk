@@ -13,6 +13,7 @@ import type {
   AnalyticsOverview,
   AppSettingsInfo,
   EnvironmentReadiness,
+  ServiceAccountConnectivity,
   CommentRpaCheckInput,
   CommentRpaCheckResult,
   GenerationAsset,
@@ -116,6 +117,8 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbGetSettings: (): Promise<AppSettingsInfo> => ipcRenderer.invoke('app:get-settings'),
   wbEnvironmentReadiness: (): Promise<EnvironmentReadiness> =>
     ipcRenderer.invoke('app:get-environment-readiness'),
+  wbCheckServiceAccountConnectivity: (): Promise<ServiceAccountConnectivity> =>
+    ipcRenderer.invoke('app:check-service-account-connectivity'),
   wbUpdateSettings: (patch: { notificationsEnabled?: boolean; openAtLogin?: boolean }): Promise<AppSettingsInfo> =>
     ipcRenderer.invoke('app:update-settings', patch),
   wbSubscribe: (cb: () => void) => {

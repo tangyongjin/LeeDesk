@@ -128,3 +128,37 @@ test('未配置凭据时不请求微信 API', async () => {
     .rejects.toThrow('服务号未配置')
   expect(fetchMock).not.toHaveBeenCalled()
 })
+
+test('服务号连通性检查只请求 token 且不返回 token', async () => {
+  const { checkWeChatServiceAccountConnectivity, resetWeChatTokenCacheForTests } =
+    await import('../src/main/publish/adapters/wechat')
+  resetWeChatTokenCacheForTests()
+  fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('/cgi-bin/token')) return jsonResponse({ access_token: 'secret-token', expires_in: 7200 })
+    throw new Error(`unexpected url: ${url}`)
+  })
+
+  const result = await checkWeChatServiceAccountConnectivity()
+  expect(result.apiBase).toBe('https://api.weixin.qq.com')
+  expect(JSON.stringify(result)).not.toContain('secret-token')
+  const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+  expect(urls).toHaveLength(1)
+  expect(urls[0]).toContain('/cgi-bin/token')
+})
+
+test('服务号连通性检查暴露微信 IP 白名单错误但不显示 token', async () => {
+  const { checkWeChatServiceAccountConnectivity, resetWeChatTokenCacheForTests } =
+    await import('../src/main/publish/adapters/wechat')
+  resetWeChatTokenCacheForTests()
+  fetchMock.mockResolvedValue(jsonResponse({
+    errcode: 40164,
+    errmsg: 'invalid ip 3.19.188.106, not in whitelist'
+  }))
+
+  await expect(checkWeChatServiceAccountConnectivity())
+    .rejects.toThrow('微信获取 access token失败：40164 invalid ip 3.19.188.106, not in whitelist')
+  expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
+    expect.stringContaining('/cgi-bin/token')
+  ])
+})

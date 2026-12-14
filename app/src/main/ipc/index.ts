@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { app, dialog, ipcMain, shell } from 'electron'
 import { getSettingsInfo, updateSettings } from '../settings'
 import { collectEnvironmentReadiness } from '../environment/readiness'
+import { checkWeChatServiceAccountConnectivity } from '../publish/adapters/wechat'
 import {
   addLink,
   createContentOutput,
@@ -283,6 +284,14 @@ export function registerIpc(): void {
   // ===== 桌面通知与设置 =====
   ipcMain.handle('app:get-settings', () => getSettingsInfo())
   ipcMain.handle('app:get-environment-readiness', () => collectEnvironmentReadiness())
+  ipcMain.handle('app:check-service-account-connectivity', async () => {
+    try {
+      const result = await checkWeChatServiceAccountConnectivity()
+      return { ok: true, apiBase: result.apiBase, tokenExpiresAt: result.tokenExpiresAt }
+    } catch (error: unknown) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  })
   ipcMain.handle('app:update-settings', (_event, patch: Partial<AppSettings>) => {
     const result = updateSettings(patch)
     app.setLoginItemSettings({ openAtLogin: result.settings.openAtLogin })
