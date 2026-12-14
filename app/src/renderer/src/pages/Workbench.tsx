@@ -773,16 +773,34 @@ function AnalyticsRecordRow(props: {
         {record.externalContentId && <small>平台内容 ID：{record.externalContentId}</small>}
         {record.contentUrl && <small>内容链接：{record.contentUrl}</small>}
       </div>
-      <button
-        type="button"
-        disabled={busy}
-        title={record.platform === 'fuwuhao' ? '通过服务号官方 API 采集评论' : undefined}
-        onClick={() => void run(() => record.platform === 'fuwuhao'
-          ? window.leedesk.wbCollectServiceAccountComments(record.id)
-          : window.leedesk.wbCollectAnalyticsRecord(record.id))}
-      >
-        {busy ? '采集中…' : record.platform === 'fuwuhao' ? '采集评论' : '浏览器采集'}
-      </button>
+      {record.platform === 'fuwuhao' ? (
+        <div className="wb-record-actions">
+          <button
+            type="button"
+            disabled={busy}
+            title="通过服务号官方 API 采集表现数据"
+            onClick={() => void run(() => window.leedesk.wbCollectServiceAccountMetrics(record.id))}
+          >
+            {busy ? '采集中…' : '官方采集'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            title="通过服务号官方 API 采集评论"
+            onClick={() => void run(() => window.leedesk.wbCollectServiceAccountComments(record.id))}
+          >
+            {busy ? '采集中…' : '采集评论'}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void run(() => window.leedesk.wbCollectAnalyticsRecord(record.id))}
+        >
+          {busy ? '采集中…' : '浏览器采集'}
+        </button>
+      )}
     </article>
   )
 }

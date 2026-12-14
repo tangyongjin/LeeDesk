@@ -432,6 +432,28 @@ export async function collectServiceAccountComments(recordId: string): Promise<A
   return getAnalyticsOverview()
 }
 
+export async function collectServiceAccountMetrics(recordId: string): Promise<AnalyticsOverview> {
+  const current = load()
+  const record = current.metrics.find((item) => item.id === recordId)
+  if (!record) throw new Error(`表现数据不存在：${recordId}`)
+  if (record.platform !== 'fuwuhao') {
+    throw new Error('只有服务号记录可以使用官方 API 采集表现数据')
+  }
+
+  const msgDataId = record.externalContentId?.trim()
+  if (!msgDataId) {
+    throw new Error('服务号表现数据缺少 externalContentId，不能采集表现数据')
+  }
+
+  const collector = await import('../publish/adapters/wechat')
+  const collected = await collector.collectWeChatServiceAccountMetrics(msgDataId, record.publishedAt)
+  record.metrics = { ...record.metrics, ...collected }
+  record.source = 'platform_api'
+  record.capturedAt = new Date().toISOString()
+  persist()
+  return getAnalyticsOverview()
+}
+
 export function resetAnalyticsStoreForTests(): void {
   commentSenders.clear()
 

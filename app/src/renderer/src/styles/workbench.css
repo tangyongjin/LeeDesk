@@ -23,6 +23,7 @@
 .wb-record { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--wb-border); border-radius: 10px; padding: 12px; background: var(--wb-panel); }
 .wb-record > div { display: grid; gap: 4px; min-width: 0; }
 .wb-record small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }
+.wb-record-actions { display: flex; gap: 8px; align-items: center; }
 .wb-account-list { display: grid; gap: 10px; }
 .wb-account { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--wb-border); border-radius: 10px; padding: 12px; background: var(--wb-panel); }
 .wb-account small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }

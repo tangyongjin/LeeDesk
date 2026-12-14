@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { deflateSync } from 'node:zlib'
+import type { AnalyticsMetrics } from '../../../shared/types'
 import type { CommentSender } from '../../analytics'
 import type { PublishAdapter, PublishAdapterInput, PublishAdapterResult } from '../index'
 
@@ -50,6 +51,22 @@ export interface WeChatServiceAccountComment {
   author: string
   text: string
   createdAt: string
+}
+
+interface WeChatArticleDataItem extends Record<string, unknown> {
+  msgid?: string | number
+  msg_data_id?: string | number
+  int_page_read_count?: number | string
+  int_page_like_count?: number | string
+  like_count?: number | string
+  comment_count?: number | string
+  share_count?: number | string
+  add_to_fav_count?: number | string
+  ori_page_read_count?: number | string
+}
+
+interface WeChatArticleDataResponse extends WeChatResponse {
+  list?: WeChatArticleDataItem[]
 }
 
 let tokenCache: { token: string; expiresAt: number } | null = null
@@ -395,4 +412,72 @@ export async function collectWeChatServiceAccountComments(msgDataId: string): Pr
     })
   }
   return comments
+}
+
+function weChatArticleDate(value: string | undefined): string {
+  const date = value && !Number.isNaN(new Date(value).getTime()) ? new Date(value) : new Date()
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date)
+}
+
+function weChatMetric(item: WeChatArticleDataItem, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = Number(item[key])
+    if (Number.isFinite(value) && value >= 0) return Math.round(value)
+  }
+  return undefined
+}
+
+export async function collectWeChatServiceAccountMetrics(
+  msgDataId: string,
+  publishedAt?: string
+): Promise<Partial<AnalyticsMetrics>> {
+  const contentId = msgDataId.trim()
+  if (!contentId) throw new Error('服务号表现采集缺少文章 msg_data_id')
+
+  const config = getWeChatConfig()
+  if (!config) {
+    throw new Error('服务号未配置，请先在 workbench/config/service-account.json 设置 appId 与 appSecret')
+  }
+
+  const token = await fetchToken(config)
+  const date = weChatArticleDate(publishedAt)
+  const metricsUrl = new URL('/datacube/getarticletotal', config.apiBase)
+  metricsUrl.searchParams.set('access_token', token)
+  const response = await fetch(metricsUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ begin_date: date, end_date: date })
+  })
+  const body = await readJson(response) as WeChatArticleDataResponse
+  assertWeChat(body, '采集服务号表现数据')
+
+  const items = body.list ?? []
+  const item = items.find((candidate) => {
+    const ids = [candidate.msgid, candidate.msg_data_id, String(candidate.msgid ?? '').split('_')[0]]
+    return ids.some((id) => String(id ?? '').trim() === contentId)
+  })
+  if (!item) throw new Error(`找不到服务号文章表现数据：${contentId}（${date}）`)
+
+  const result: Partial<AnalyticsMetrics> = {}
+  const views = weChatMetric(item, ['int_page_read_count'])
+  const likes = weChatMetric(item, ['int_page_like_count', 'like_count'])
+  const comments = weChatMetric(item, ['comment_count'])
+  const shares = weChatMetric(item, ['share_count'])
+  const saves = weChatMetric(item, ['add_to_fav_count'])
+  const clicks = weChatMetric(item, ['ori_page_read_count'])
+  if (views !== undefined) result.views = views
+  if (likes !== undefined) result.likes = likes
+  if (comments !== undefined) result.comments = comments
+  if (shares !== undefined) result.shares = shares
+  if (saves !== undefined) result.saves = saves
+  if (clicks !== undefined) result.clicks = clicks
+  if (Object.keys(result).length === 0) {
+    throw new Error(`服务号文章没有可解析的表现指标：${contentId}`)
+  }
+  return result
 }
