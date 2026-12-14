@@ -240,7 +240,42 @@
 - [ ] 发送失败或成功确认选择器未出现时，状态必须保持 `confirmed`。
 - [ ] 浏览器提交成功后，人工复核平台页面；`workbench/config/` 与 `workbench/rpa-profiles/` 不提交。
 
-### 6.3 账号状态
+### 6.3 实时表现数据浏览器采集
+
+- [ ] 抖音、小红书、视频号分别使用 `workbench/config/analytics-rpa.json` 配置内容页、成功确认和指标选择器。
+- [ ] 配置字段示例：
+
+  ```json
+  {
+    "douyin": {
+      "contentUrlTemplate": "https://.../{externalContentId}",
+      "successSelector": "平台数据页加载成功选择器",
+      "selectors": {
+        "views": "播放量选择器",
+        "likes": "点赞量选择器",
+        "comments": "评论量选择器",
+        "shares": "分享量选择器",
+        "saves": "收藏量选择器",
+        "clicks": "点击量选择器",
+        "conversions": "转化量选择器",
+        "revenue": "收益选择器"
+      }
+    }
+  }
+  ```
+
+- [ ] URL 模板可使用 `{externalContentId}`、`{contentUrl}`、`{id}`。
+- [ ] 快照中的表现记录需带 `externalContentId`。
+- [ ] 打开「数据 / 运营」的表现记录列表。
+- [ ] 点击某条记录的「浏览器采集」。
+- [ ] 预期使用 `workbench/rpa-profiles/<platform>` 登录态打开新标签页。
+- [ ] 预期等待成功确认选择器出现后读取指标；成功后记录来源变为 `browser_rpa`，采集时间更新。
+- [ ] 预期只合并成功读取的指标，不会产生重复记录。
+- [ ] 未配置、缺少内容 ID、控件缺失或成功确认缺失时，预期明确失败且业务数据不变。
+- [ ] 采集后人工复核浏览器页面；`workbench/config/` 与 `workbench/rpa-profiles/` 不提交。
+- [ ] 服务号不提供浏览器实时采集按钮；当前版本不实现服务号实时表现数据采集。
+
+### 6.4 账号状态
 
 - [ ] 检查账号登录态显示。
 - [ ] 检查发布额度使用 / 上限。

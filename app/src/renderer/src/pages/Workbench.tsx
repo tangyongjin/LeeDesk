@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type {
   AnalyticsComment,
   AnalyticsMetrics,
+  AnalyticsRecord,
   AnalyticsOverview,
   AppSettingsInfo,
   GenerationAsset,
@@ -735,6 +736,54 @@ function AnalyticsCommentRow(props: {
   )
 }
 
+function AnalyticsRecordRow(props: {
+  record: AnalyticsRecord
+  onChanged: () => void
+  onError: (message: string) => void
+}): JSX.Element {
+  const { record, onChanged, onError } = props
+  const [busy, setBusy] = useState(false)
+  const sourceLabels: Record<string, string> = {
+    manual_import: '手动导入', platform_api: '平台接口', browser_rpa: '浏览器采集'
+  }
+
+  const run = async (action: () => Promise<unknown>): Promise<void> => {
+    setBusy(true)
+    try {
+      await action()
+      onChanged()
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <article className="wb-record">
+      <div>
+        <strong>{record.contentTitle}</strong>
+        <small>
+          {record.platform === 'douyin' ? '抖音' : record.platform === 'xiaohongshu' ? '小红书' : record.platform === 'shipinhao' ? '视频号' : '服务号'}
+          {' · '}{sourceLabels[record.source] ?? record.source} · 采集时间 {formatTime(record.capturedAt)}
+        </small>
+        <small>播放 {formatMetric(record.metrics.views)} · 点赞 {formatMetric(record.metrics.likes)} · 评论 {formatMetric(record.metrics.comments)} · 分享 {formatMetric(record.metrics.shares)}</small>
+        <small>收藏 {formatMetric(record.metrics.saves)} · 点击 {formatMetric(record.metrics.clicks)} · 转化 {formatMetric(record.metrics.conversions)} · 收益 {formatMetric(record.metrics.revenue)}</small>
+        {record.externalContentId && <small>平台内容 ID：{record.externalContentId}</small>}
+        {record.contentUrl && <small>内容链接：{record.contentUrl}</small>}
+      </div>
+      <button
+        type="button"
+        disabled={busy || record.platform === 'fuwuhao'}
+        title={record.platform === 'fuwuhao' ? '服务号实时采集未实现' : undefined}
+        onClick={() => void run(() => window.leedesk.wbCollectAnalyticsRecord(record.id))}
+      >
+        {busy ? '采集中…' : '浏览器采集'}
+      </button>
+    </article>
+  )
+}
+
 function AnalyticsPage(props: {
   overview: AnalyticsOverview
   onChanged: () => void
@@ -774,6 +823,20 @@ function AnalyticsPage(props: {
             </div>
           ))}
         </div>
+      </section>
+
+      <section className="wb-panel">
+        <div className="wb-section-head">
+          <h2>表现记录</h2>
+          <span>{overview.records.length} 条内容</span>
+        </div>
+        {overview.records.length === 0 && <div className="wb-empty">还没有表现数据。</div>}
+        <div className="wb-record-list">
+          {overview.records.map((record) => (
+            <AnalyticsRecordRow key={record.id} record={record} onChanged={onChanged} onError={onError} />
+          ))}
+        </div>
+        <small className="wb-hint">浏览器采集只更新成功读取的指标；页面未确认成功时不会改数据。</small>
       </section>
 
       <section className="wb-panel">

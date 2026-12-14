@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { AnalyticsRecord, AnalyticsSnapshot } from '../src/shared/types'
+
+const launchPersistentContext = vi.fn()
+vi.mock('playwright', () => ({
+  chromium: {
+    launchPersistentContext: (...args: Parameters<typeof launchPersistentContext>) =>
+      launchPersistentContext(...args)
+  }
+}))
+
+let root = ''
+let workspace = ''
+
+function record(): AnalyticsRecord {
+  const now = new Date('2026-12-14T00:00:00.000Z').toISOString()
+  return {
+    id: 'record-1',
+    platform: 'douyin',
+    contentTitle: '测试内容',
+    contentUrl: 'https://platform.example/item/content-1',
+    externalContentId: 'content-1',
+    publishedAt: now,
+    capturedAt: now,
+    source: 'manual_import',
+    metrics: {
+      views: 1, likes: 2, comments: 3, shares: 4,
+      saves: 5, clicks: 6, conversions: 7, revenue: 8
+    }
+  }
+}
+
+function createContext() {
+  const page = {
+    goto: vi.fn(),
+    waitForSelector: vi.fn(),
+    textContent: vi.fn()
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  return { page, context }
+}
+
+function writeConfig(selectors: Record<string, string> = {
+  views: '[data-test=views]',
+  likes: '[data-test=likes]'
+}): void {
+  const config = {
+    douyin: {
+      contentUrlTemplate: 'https://platform.example/item/{externalContentId}',
+      successSelector: '[data-test=ready]',
+      selectors
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'analytics-rpa.json'), JSON.stringify(config))
+}
+
+async function importOne(): Promise<void> {
+  const snapshot: AnalyticsSnapshot = { metrics: [record()] }
+  const { importAnalyticsSnapshot } = await import('../src/main/analytics')
+  await importAnalyticsSnapshot(snapshot)
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'leedesk-analytics-rpa-'))
+  workspace = path.join(root, 'workbench')
+  process.env.WB_ROOT = workspace
+  launchPersistentContext.mockReset()
+})
+
+afterEach(() => {
+  vi.resetModules()
+  delete process.env.WB_ROOT
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('未配置浏览器表现采集时不启动浏览器', async () => {
+  await importOne()
+  const { collectBrowserAnalyticsRecord } = await import('../src/main/analytics')
+
+  await expect(collectBrowserAnalyticsRecord('record-1'))
+    .rejects.toThrow('浏览器表现数据采集未配置')
+  expect(launchPersistentContext).not.toHaveBeenCalled()
+})
+
+test('缺少平台内容 ID 时不启动浏览器', async () => {
+  writeConfig()
+  const data = record()
+  data.externalContentId = undefined
+  const { importAnalyticsSnapshot } = await import('../src/main/analytics')
+  await importAnalyticsSnapshot({ metrics: [data] })
+  const { collectBrowserAnalyticsRecord } = await import('../src/main/analytics')
+
+  await expect(collectBrowserAnalyticsRecord('record-1'))
+    .rejects.toThrow('douyin 表现数据缺少 externalContentId')
+  expect(launchPersistentContext).not.toHaveBeenCalled()
+})
+
+test('浏览器采集成功后解析数字、逗号和中文单位并按 ID 合并', async () => {
+  writeConfig({
+    views: '[data-test=views]',
+    likes: '[data-test=likes]',
+    revenue: '[data-test=revenue]'
+  })
+  const { page, context } = createContext()
+  page.waitForSelector.mockResolvedValue(null)
+  page.textContent.mockImplementation(async (selector: string) => {
+    if (selector === '[data-test=views]') return '1,234.5万'
+    if (selector === '[data-test=likes]') return '3.2亿'
+    if (selector === '[data-test=revenue]') return '¥1,234.567'
+    return null
+  })
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne()
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  const overview = await collectBrowserAnalyticsRecord('record-1')
+
+  expect(launchPersistentContext).toHaveBeenCalledWith(
+    path.join(workspace, 'rpa-profiles', 'douyin'),
+    expect.anything()
+  )
+  expect(page.goto).toHaveBeenCalledWith('https://platform.example/item/content-1', {
+    waitUntil: 'domcontentloaded'
+  })
+  const updated = overview.records[0]
+  expect(updated.id).toBe('record-1')
+  expect(updated.source).toBe('browser_rpa')
+  expect(updated.metrics.views).toBe(12_345_000)
+  expect(updated.metrics.likes).toBe(320_000_000)
+  expect(updated.metrics.revenue).toBe(1234.57)
+  expect(updated.metrics.comments).toBe(3)
+  expect(getAnalyticsOverview().info.records).toBe(1)
+})
+
+test('成功确认选择器缺失时不更新业务数据', async () => {
+  writeConfig()
+  const { page, context } = createContext()
+  page.waitForSelector.mockRejectedValue(new Error('success selector not found'))
+  launchPersistentContext.mockResolvedValue(context)
+  await importOne()
+  const { collectBrowserAnalyticsRecord, getAnalyticsOverview } = await import('../src/main/analytics')
+
+  await expect(collectBrowserAnalyticsRecord('record-1'))
+    .rejects.toThrow('douyin 浏览器表现数据采集失败：success selector not found')
+  const overview = getAnalyticsOverview()
+  expect(overview.records[0].source).toBe('manual_import')
+  expect(overview.records[0].metrics.views).toBe(1)
+})

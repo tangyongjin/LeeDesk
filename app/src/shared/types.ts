@@ -138,6 +138,7 @@ export interface AnalyticsRecord {
   taskId?: string
   contentTitle: string
   contentUrl?: string
+  externalContentId?: string
   publishedAt: string
   capturedAt: string
   source: AnalyticsSource

@@ -153,14 +153,21 @@ export async function openRpaLogin(platform: WbPlatform): Promise<RpaLoginSessio
   }
 }
 
+export async function openRpaPage(
+  platform: Exclude<WbPlatform, 'fuwuhao'>,
+  url: string
+): Promise<Page> {
+  const session = await getOrCreateLoginSession(platform)
+  const page = await session.context.newPage()
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  return page
+}
+
 export async function openRpaCommentPage(
   platform: Exclude<WbPlatform, 'fuwuhao'>,
   commentUrl: string
 ): Promise<Page> {
-  const session = await getOrCreateLoginSession(platform)
-  const page = await session.context.newPage()
-  await page.goto(commentUrl, { waitUntil: 'domcontentloaded' })
-  return page
+  return openRpaPage(platform, commentUrl)
 }
 
 export async function closeRpaLoginSessions(): Promise<void> {

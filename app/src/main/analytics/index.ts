@@ -106,6 +106,9 @@ function normalizeRecord(raw: unknown, index: number): AnalyticsRecord {
     taskId: typeof item.taskId === 'string' && item.taskId ? item.taskId : undefined,
     contentTitle: title,
     contentUrl: typeof item.contentUrl === 'string' && item.contentUrl ? item.contentUrl : undefined,
+    externalContentId: typeof item.externalContentId === 'string' && item.externalContentId.trim()
+      ? item.externalContentId.trim()
+      : undefined,
     publishedAt: isValidDate(item.publishedAt) ? String(item.publishedAt) : new Date(0).toISOString(),
     capturedAt: isValidDate(item.capturedAt) ? String(item.capturedAt) : new Date().toISOString(),
     source: normalizeSource(item.source),
@@ -366,6 +369,36 @@ export async function sendCommentReply(commentId: string): Promise<AnalyticsComm
   comment.sentAt = new Date().toISOString()
   persist()
   return clone(comment)
+}
+
+export async function collectBrowserAnalyticsRecord(recordId: string): Promise<AnalyticsOverview> {
+  const current = load()
+  const record = current.metrics.find((item) => item.id === recordId)
+  if (!record) throw new Error(`表现数据不存在：${recordId}`)
+  if (record.platform === 'fuwuhao') {
+    throw new Error('服务号实时表现数据采集未实现')
+  }
+
+  const externalContentId = record.externalContentId?.trim()
+  if (!externalContentId) {
+    throw new Error(`${record.platform} 表现数据缺少 externalContentId，不能通过浏览器采集`)
+  }
+
+  const collector = await import('./adapters/browser')
+  const collected = await collector.collectBrowserAnalyticsMetrics(record.platform, {
+    id: record.id,
+    contentUrl: record.contentUrl,
+    externalContentId
+  })
+  if (Object.keys(collected).length === 0) {
+    throw new Error(`${record.platform} 浏览器采集没有读取到表现指标`)
+  }
+
+  record.metrics = { ...record.metrics, ...collected }
+  record.source = 'browser_rpa'
+  record.capturedAt = new Date().toISOString()
+  persist()
+  return getAnalyticsOverview()
 }
 
 export function resetAnalyticsStoreForTests(): void {
