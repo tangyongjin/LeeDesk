@@ -47,6 +47,24 @@ function clipUrl(filePath: string): string {
   return `asset://local/${encodeURIComponent(filePath)}`
 }
 
+interface TaskProgress {
+  completed: number
+  total: number
+  percent: number
+}
+
+function taskProgress(task: WorkbenchTask): TaskProgress {
+  const requiredSteps: Array<keyof WorkbenchTask['steps']> = task.hasVideo
+    ? ['transcribe', 'clips', 'drafts']
+    : ['transcribe', 'master', 'clips', 'drafts']
+  const completed = requiredSteps.filter((key) => {
+    const status = task.steps[key].status
+    return status === 'done' || status === 'skipped'
+  }).length
+  const percent = Math.round((completed / requiredSteps.length) * 100)
+  return { completed, total: requiredSteps.length, percent }
+}
+
 function StepBadge({ label, status }: { label: string; status: string }): JSX.Element {
   return (
     <span className={`wb-step wb-step-${status}`}>
@@ -136,6 +154,7 @@ function TaskCard(props: {
   onChanged: () => void
 }): JSX.Element {
   const { task, api, onChanged } = props
+  const progress = taskProgress(task)
   const [expanded, setExpanded] = useState(false)
   const [transcript, setTranscript] = useState<string | null>(null)
   const [showTranscript, setShowTranscript] = useState(false)
@@ -214,6 +233,25 @@ function TaskCard(props: {
           ))}
         </div>
       </header>
+
+      <div
+        className="wb-task-progress"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress.percent}
+        aria-valuetext={`${progress.completed}/${progress.total} 步`}
+      >
+        <div className="wb-progress-track">
+          <div
+            className={`wb-progress-bar wb-progress-${task.status}`}
+            style={{ width: `${progress.percent}%` }}
+          />
+        </div>
+        <span className="wb-progress-value">
+          {progress.completed}/{progress.total}
+        </span>
+      </div>
 
       {expanded && (
         <div className="wb-task-body">

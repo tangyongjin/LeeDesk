@@ -760,6 +760,39 @@ textarea {
 .wb-step-done { color: #7ee2a8; }
 .wb-step-failed { color: #ff9aa5; }
 .wb-step-skipped { opacity: .55; }
+.wb-task-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px 12px;
+}
+
+.wb-progress-track {
+  flex: 1;
+  height: 6px;
+  background: #242833;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.wb-progress-bar {
+  height: 100%;
+  background: #3b4a66;
+  transition: width .2s ease;
+}
+
+.wb-progress-bar.wb-progress-ready { background: #ffd479; }
+.wb-progress-bar.wb-progress-confirmed { background: #7ee2a8; }
+.wb-progress-bar.wb-progress-failed { background: #ff9aa5; }
+
+.wb-progress-value {
+  flex: none;
+  min-width: 38px;
+  color: #8a8f9d;
+  font-size: 11px;
+  text-align: right;
+}
+
 .wb-task-body { border-top: 1px solid #2c313c; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
 .wb-toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
 .wb-transcript { max-height: 260px; overflow-y: auto; background: #14161c; border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
