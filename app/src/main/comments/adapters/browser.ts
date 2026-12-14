@@ -220,6 +220,39 @@ async function openDouyinTargetCommentReply(
   return target
 }
 
+async function sendDouyinManagedReply(
+  page: Page,
+  reply: string
+): Promise<void> {
+  const input = page
+    .locator('div[placeholder^="回复 @"][contenteditable="true"]')
+    .last()
+  await input.waitFor({ state: 'visible', timeout: 30_000 })
+  await input.click({ timeout: 10_000 })
+  await input.fill(reply)
+
+  // contenteditable 可能被 React 重渲染，发送前必须确认文本仍存在。
+  const inputText = (await input.textContent())?.trim()
+  if (inputText !== reply) {
+    throw new Error(`抖音回复文本未写入：${inputText ?? ''}`)
+  }
+
+  // 不能全局选最后一个「发送」，必须使用目标回复框所在容器里的发送按钮。
+  const submit = input.locator(
+    'xpath=ancestor::div[.//button[normalize-space()="发送"]][1]//button[normalize-space()="发送"]'
+  )
+  if (!(await submit.isEnabled({ timeout: 10_000 }))) {
+    throw new Error('抖音目标发送按钮不可用')
+  }
+  await submit.click({ timeout: 10_000 })
+
+  // 抖音不一定显示“发送成功”toast；成功回执使用回复文本出现在评论列表。
+  await page.getByText(reply).first().waitFor({
+    state: 'visible',
+    timeout: 30_000
+  })
+}
+
 export function createBrowserCommentSender(
   platform: Exclude<WbPlatform, 'fuwuhao'>
 ): CommentSender {
@@ -248,23 +281,19 @@ export function createBrowserCommentSender(
           await openDouyinTargetCommentReply(page, externalCommentId)
         }
         if (config.mode === 'douyin-comment-manage') {
-          await page.waitForSelector(config.replyInputSelector, {
-            state: 'visible',
-            timeout: 30_000
-          })
-          await page.locator(config.replyInputSelector).last().fill(reply)
+          await sendDouyinManagedReply(page, reply)
         } else {
           await page.waitForSelector(config.replyInputSelector, {
             state: 'visible',
             timeout: 30_000
           })
           await page.fill(config.replyInputSelector, reply)
+          await page.locator(config.submitSelector).last().click({ timeout: 30_000 })
+          await page.waitForSelector(config.successSelector, {
+            state: 'visible',
+            timeout: 30_000
+          })
         }
-        await page.locator(config.submitSelector).last().click({ timeout: 30_000 })
-        await page.waitForSelector(config.successSelector, {
-          state: 'visible',
-          timeout: 30_000
-        })
         return {
           url: page.url(),
           message: `${platform} 评论回复已提交并确认：${externalCommentId}`

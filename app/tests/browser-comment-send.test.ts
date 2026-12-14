@@ -230,14 +230,23 @@ test('抖音管理页模式按作品和评论 ID 精确回复', async () => {
     }),
     off: vi.fn(),
     getByRole: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
-    getByText: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    getByText: vi.fn(() => ({ first: () => ({ click: vi.fn(), waitFor: vi.fn() }) })),
     waitForSelector: vi.fn().mockResolvedValue({}),
     fill: vi.fn(),
     evaluate: vi.fn()
       .mockResolvedValueOnce({ author: '@凯哥', text: '不错不错' }),
     locator: vi.fn(() => ({
       first: () => ({ click: vi.fn(), waitFor: vi.fn() }),
-      last: () => ({ click: vi.fn(), fill: vi.fn() })
+      last: () => ({
+        click: vi.fn(),
+        fill: vi.fn(),
+        waitFor: vi.fn(),
+        textContent: vi.fn().mockResolvedValue('测试回复'),
+        locator: vi.fn(() => ({
+          isEnabled: vi.fn().mockResolvedValue(true),
+          click: vi.fn()
+        }))
+      })
     })),
     url: vi.fn(() => 'https://creator.douyin.com/creator-micro/interactive/comment')
   }
@@ -255,13 +264,8 @@ test('抖音管理页模式按作品和评论 ID 精确回复', async () => {
   expect(page.on).toHaveBeenCalledWith('response', expect.any(Function))
   expect(page.locator).toHaveBeenCalledWith('button:has-text("选择作品")')
   expect(page.getByRole).toHaveBeenCalledWith('button', { name: '目标作品' })
-  expect(page.waitForSelector).toHaveBeenCalledWith(
-    'div[placeholder^="回复 @"][contenteditable="true"]',
-    expect.anything()
-  )
   expect(page.locator).toHaveBeenCalledWith('div[placeholder^="回复 @"][contenteditable="true"]')
-  expect(page.locator).toHaveBeenCalledWith('button:has-text("发送")')
-  expect(page.waitForSelector).toHaveBeenCalledWith('[data-test=douyin-reply-success]', expect.anything())
+  expect(page.getByText).toHaveBeenCalledWith('测试回复')
   expect(result.message).toContain('评论回复已提交并确认')
   expect(context.close).not.toHaveBeenCalled()
 })
@@ -304,14 +308,23 @@ test('抖音管理页模式跨响应等待目标作品', async () => {
     }),
     off: vi.fn(),
     getByRole: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
-    getByText: vi.fn(() => ({ first: () => ({ click: vi.fn() }) })),
+    getByText: vi.fn(() => ({ first: () => ({ click: vi.fn(), waitFor: vi.fn() }) })),
     waitForSelector: vi.fn().mockResolvedValue({}),
     fill: vi.fn(),
     evaluate: vi.fn()
       .mockResolvedValueOnce({ author: '@凯哥', text: '不错不错' }),
     locator: vi.fn(() => ({
       first: () => ({ click: vi.fn(), waitFor: vi.fn() }),
-      last: () => ({ click: vi.fn(), fill: vi.fn() })
+      last: () => ({
+        click: vi.fn(),
+        fill: vi.fn(),
+        waitFor: vi.fn(),
+        textContent: vi.fn().mockResolvedValue('测试回复'),
+        locator: vi.fn(() => ({
+          isEnabled: vi.fn().mockResolvedValue(true),
+          click: vi.fn()
+        }))
+      })
     })),
     url: vi.fn(() => 'https://creator.douyin.com/creator-micro/interactive/comment')
   }
