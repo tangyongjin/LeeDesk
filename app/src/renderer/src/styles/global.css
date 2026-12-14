@@ -561,6 +561,60 @@ textarea {
   font-size: 12px;
 }
 
+.output-links {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.output-links > label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.output-links p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+
+.output-links select {
+  font-size: 12px;
+}
+
+.asset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.asset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 6px 4px 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.asset-chip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-chip button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  line-height: 1;
+}
+
 .output-card {
   background: var(--panel);
   border: 1px solid var(--border);

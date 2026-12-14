@@ -75,7 +75,10 @@ function readState(filePath: string): StoreState {
       topics: parsed.topics ?? [],
       assets: parsed.assets ?? [],
       ideas: parsed.ideas ?? [],
-      outputs: parsed.outputs ?? []
+      outputs: (parsed.outputs ?? []).map((output) => ({
+        ...output,
+        assetIds: output.assetIds ?? []
+      }))
     }
   } catch {
     return { ...defaultState }
@@ -388,6 +391,12 @@ export function updateAsset(assetId: string, input: UpdateAssetInput): TopicAsse
 export function deleteAsset(assetId: string): void {
   getAsset(assetId)
   state.assets = state.assets.filter((asset) => asset.id !== assetId)
+  const now = new Date().toISOString()
+  state.outputs = state.outputs.map((output) => (
+    output.assetIds.includes(assetId)
+      ? { ...output, assetIds: output.assetIds.filter((id) => id !== assetId), updatedAt: now }
+      : output
+  ))
   save()
 }
 
@@ -457,6 +466,7 @@ export function createContentOutput(topicId: string, kind: ContentKind): Content
     outline: '',
     talkingPoints: '',
     showNotes: '',
+    assetIds: [],
     createdAt: now,
     updatedAt: now
   }
@@ -485,4 +495,22 @@ export function deleteContentOutput(outputId: string): void {
   getOutput(outputId)
   state.outputs = state.outputs.filter((output) => output.id !== outputId)
   save()
+}
+
+export function linkOutputAsset(outputId: string, assetId: string): ContentOutput {
+  const output = getOutput(outputId)
+  const asset = getAsset(assetId)
+  if (asset.topicId !== output.topicId) throw new Error('只能关联同一选题下的素材')
+  if (!output.assetIds.includes(assetId)) output.assetIds.push(assetId)
+  output.updatedAt = new Date().toISOString()
+  save()
+  return output
+}
+
+export function unlinkOutputAsset(outputId: string, assetId: string): ContentOutput {
+  const output = getOutput(outputId)
+  output.assetIds = output.assetIds.filter((id) => id !== assetId)
+  output.updatedAt = new Date().toISOString()
+  save()
+  return output
 }

@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld('leedesk', {
   createOutput: (topicId: string, kind: ContentKind) => ipcRenderer.invoke('leedesk:create-output', topicId, kind),
   updateOutput: (outputId: string, input: UpdateContentInput) => ipcRenderer.invoke('leedesk:update-output', outputId, input),
   deleteOutput: (outputId: string) => ipcRenderer.invoke('leedesk:delete-output', outputId),
+  linkOutputAsset: (outputId: string, assetId: string) => ipcRenderer.invoke('leedesk:link-output-asset', outputId, assetId),
+  unlinkOutputAsset: (outputId: string, assetId: string) => ipcRenderer.invoke('leedesk:unlink-output-asset', outputId, assetId),
 
   // 工作台
   wbList: () => ipcRenderer.invoke('wb:list'),

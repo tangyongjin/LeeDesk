@@ -12,9 +12,11 @@ import {
   importClipboardImage,
   importPaths,
   linkIdeaToTopic,
+  linkOutputAsset,
   listIdeas,
   listTopics,
   unlinkIdeaFromTopic,
+  unlinkOutputAsset,
   updateAsset,
   updateContentOutput,
   updateIdea,
@@ -93,6 +95,8 @@ export function registerIpc(): void {
   ipcMain.handle('leedesk:create-output', (_event, topicId: string, kind) => createContentOutput(topicId, kind))
   ipcMain.handle('leedesk:update-output', (_event, outputId: string, input) => updateContentOutput(outputId, input))
   ipcMain.handle('leedesk:delete-output', (_event, outputId: string) => deleteContentOutput(outputId))
+  ipcMain.handle('leedesk:link-output-asset', (_event, outputId: string, assetId: string) => linkOutputAsset(outputId, assetId))
+  ipcMain.handle('leedesk:unlink-output-asset', (_event, outputId: string, assetId: string) => unlinkOutputAsset(outputId, assetId))
 
   // ===== 视频播客工作台 =====
   loadTasks()

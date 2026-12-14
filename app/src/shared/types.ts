@@ -60,6 +60,7 @@ export interface ContentOutput {
   outline: string
   talkingPoints: string
   showNotes: string
+  assetIds: string[]
   createdAt: string
   updatedAt: string
 }

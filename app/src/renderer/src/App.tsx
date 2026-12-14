@@ -378,6 +378,22 @@ function App(): JSX.Element {
     await loadDetail(detail.topic.id)
   }
 
+  async function handleLinkOutputAsset(output: ContentOutput, assetId: string): Promise<void> {
+    if (!assetId) return
+    try {
+      const updated = await api.linkOutputAsset(output.id, assetId)
+      patchDetailOutput(updated)
+    } catch (error) {
+      window.alert(`关联素材失败：${error instanceof Error ? error.message : String(error)}`)
+      await loadDetail(output.topicId)
+    }
+  }
+
+  async function handleUnlinkOutputAsset(output: ContentOutput, assetId: string): Promise<void> {
+    const updated = await api.unlinkOutputAsset(output.id, assetId)
+    patchDetailOutput(updated)
+  }
+
   return (
     <div
       className={`app-shell${dragActive && view === 'topics' && detail ? ' drag-active' : ''}`}
@@ -919,6 +935,42 @@ function App(): JSX.Element {
                         </label>
                       </>
                     )}
+
+                    <section className="output-links">
+                      <label>关联素材</label>
+                      {output.assetIds.length === 0 && <p>尚未关联素材。</p>}
+                      {output.assetIds.length > 0 && (
+                        <div className="asset-chips">
+                          {output.assetIds.map((assetId) => {
+                            const asset = detail.assets.find((item) => item.id === assetId)
+                            if (!asset) return null
+                            return (
+                              <span key={assetId} className="asset-chip">
+                                {asset.name}
+                                <button
+                                  type="button"
+                                  onClick={() => void handleUnlinkOutputAsset(output, assetId)}
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            )
+                          })}
+                        </div>
+                      )}
+                      <select
+                        value=""
+                        disabled={detail.assets.length === 0}
+                        onChange={(event) => void handleLinkOutputAsset(output, event.target.value)}
+                      >
+                        <option value="">关联素材…</option>
+                        {detail.assets
+                          .filter((asset) => !output.assetIds.includes(asset.id))
+                          .map((asset) => (
+                            <option key={asset.id} value={asset.id}>{asset.name}</option>
+                          ))}
+                      </select>
+                    </section>
                   </article>
                 ))}
               </div>

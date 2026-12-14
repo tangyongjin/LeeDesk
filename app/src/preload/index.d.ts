@@ -44,6 +44,8 @@ export interface LeeDeskAPI {
   createOutput: (topicId: string, kind: ContentKind) => Promise<ContentOutput>
   updateOutput: (outputId: string, input: UpdateContentInput) => Promise<ContentOutput>
   deleteOutput: (outputId: string) => Promise<void>
+  linkOutputAsset: (outputId: string, assetId: string) => Promise<ContentOutput>
+  unlinkOutputAsset: (outputId: string, assetId: string) => Promise<ContentOutput>
 
   // 工作台
   wbList: () => Promise<WorkbenchTask[]>
