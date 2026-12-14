@@ -7,7 +7,23 @@
 - `npm` 命令改为在 `app/` 内执行：`cd app && npm run dev`。
 - 开发环境使用 Node v22.20.0，`app/.nvmrc` 已记录版本。
 - 核心文件流程已接入 Vitest，`cd app && npm test` 可自动回归，不启动完整 Electron UI。
+- 二期发布基础架构已落地：确认包可转成发布包并按四平台状态流转；真实服务号 API / RPA 尚未接入。
 ## 已完成
+### 014 二期发布基础架构（2026-12-14）
+- 确认任务 manifest 增加稳定 `taskId`
+- 新增发布持久化文件 `workbench/publish/packages.json`
+- 确认 manifest 可扫描转成 `PublishPackage`
+- 发布包保留媒体路径、正片 / 源素材类型、切片、四平台文案
+- 四平台独立状态机：pending / running / succeeded / failed
+- 服务号走 `wechat_service_api`，其余三平台走 `browser_rpa`
+- 新增发布通道适配器接口，可分别注册实际 API / RPA 实现
+- 未注册适配器时安全标记失败，不执行外部发布
+- 发布页展示待发布包、成片路径、平台选择和发布状态
+- 新增发布扫描 / 列表 / 发起发布 IPC 与 preload API
+- 自动测试覆盖 manifest 转换、重复扫描、状态持久化、成功 / 失败、缺适配器安全失败
+- `npm test`、`npm run typecheck` 与 `npm run build` 通过
+
+
 ### 013 核心文件流程自动测试（2026-12-14）
 - 引入 Vitest 2.x，提供 `npm test` 与 `npm run test:watch`
 - 自动覆盖选题创建、文件/文件夹导入、素材标签规范化、备注、内容产出关联与去重

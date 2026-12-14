@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type {
+  PublishPackage,
   WbClip,
   WbCopy,
   WbMaterialFile,
@@ -411,6 +412,108 @@ function TaskCard(props: {
   )
 }
 
+
+const publishStatusLabels: Record<string, string> = {
+  pending: '待发布',
+  running: '发布中',
+  succeeded: '已发布',
+  failed: '失败'
+}
+
+const channelLabels: Record<string, string> = {
+  wechat_service_api: '官方 API',
+  browser_rpa: '浏览器 RPA'
+}
+
+function PublishPackageCard(props: {
+  pkg: PublishPackage
+  api: typeof window.leedesk
+  onChanged: () => void
+}): JSX.Element {
+  const { pkg, api, onChanged } = props
+  const [selected, setSelected] = useState<WbPlatform[]>([])
+  const [publishing, setPublishing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const togglePlatform = (platform: WbPlatform): void => {
+    setSelected((current) => (
+      current.includes(platform)
+        ? current.filter((item) => item !== platform)
+        : [...current, platform]
+    ))
+  }
+
+  const publish = async (): Promise<void> => {
+    setPublishing(true)
+    setError(null)
+    try {
+      await api.wbPublishPackage(pkg.id, selected)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      onChanged()
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  return (
+    <article className={`wb-package wb-package-${pkg.status}`}>
+      <header className="wb-section-head">
+        <div>
+          <strong>{pkg.name}</strong>
+          <small>确认于 {formatTime(pkg.confirmedAt)} · {pkg.clips.length} 条切片</small>
+        </div>
+        <div className="wb-file-actions">
+          <button type="button" onClick={() => void api.wbReveal(pkg.mediaPath)}>打开成片</button>
+          <span className={`wb-status wb-status-${pkg.status}`}>
+            {publishStatusLabels[pkg.status] ?? pkg.status}
+          </span>
+        </div>
+      </header>
+
+      <div className="wb-package-meta">
+        <code>{pkg.mediaPath}</code>
+        <span>{pkg.mediaType === 'master' ? '播客正片' : '源素材'}</span>
+      </div>
+
+      <div className="wb-platform-grid">
+        {platformMeta.map(({ key, label }) => {
+          const state = pkg.platforms[key]
+          return (
+            <label key={key} className="wb-platform-state">
+              <input
+                type="checkbox"
+                checked={selected.includes(key)}
+                disabled={state.status === 'running' || publishing}
+                onChange={() => togglePlatform(key)}
+              />
+              <span>{label}</span>
+              <small>{channelLabels[state.channel]}</small>
+              <em className={`wb-status wb-status-${state.status}`}>
+                {publishStatusLabels[state.status] ?? state.status}
+              </em>
+              {state.message && <small>{state.message}</small>}
+            </label>
+          )
+        })}
+      </div>
+
+      <div className="wb-package-actions">
+        <button
+          type="button"
+          className="primary-button"
+          disabled={selected.length === 0 || publishing}
+          onClick={() => void publish()}
+        >
+          {publishing ? '发布中…' : '发起发布'}
+        </button>
+        {error && <span className="wb-error-text">{error}</span>}
+      </div>
+    </article>
+  )
+}
+
 type WorkbenchView = 'tasks' | 'materials' | 'outputs' | 'publish' | 'settings'
 
 const wbNavItems: Array<{ key: WorkbenchView | 'data'; label: string; disabled?: boolean }> = [
@@ -442,6 +545,8 @@ export default function Workbench(): JSX.Element {
   const [materials, setMaterials] = useState<WbMaterialFile[]>([])
   const [outputs, setOutputs] = useState<WbOutputGroup[]>([])
   const [workspace, setWorkspace] = useState<WbWorkspaceInfo | null>(null)
+  const [publishPackages, setPublishPackages] = useState<PublishPackage[]>([])
+  const [publishScanning, setPublishScanning] = useState(false)
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -459,6 +564,10 @@ export default function Workbench(): JSX.Element {
     setWorkspace(await api.wbWorkspaceInfo())
   }, [api])
 
+  const reloadPublishPackages = useCallback(async () => {
+    setPublishPackages(await api.wbListPublishPackages())
+  }, [api])
+
   useEffect(() => {
     void reloadTasks()
     return api.wbSubscribe(() => { void reloadTasks() })
@@ -468,7 +577,8 @@ export default function Workbench(): JSX.Element {
     if (view === 'materials') void reloadMaterials()
     if (view === 'outputs') void reloadOutputs()
     if (view === 'settings') void reloadWorkspace()
-  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace])
+    if (view === 'publish') void reloadPublishPackages()
+  }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages])
 
   const create = async (): Promise<void> => {
     setCreating(true)
@@ -477,6 +587,15 @@ export default function Workbench(): JSX.Element {
       await Promise.all([reloadTasks(), reloadWorkspace()])
     } finally {
       setCreating(false)
+    }
+  }
+
+  const scanPublish = async (): Promise<void> => {
+    setPublishScanning(true)
+    try {
+      setPublishPackages(await api.wbScanPublishPackages())
+    } finally {
+      setPublishScanning(false)
     }
   }
 
@@ -501,6 +620,13 @@ export default function Workbench(): JSX.Element {
           <div className="wb-toolbar">
             <button type="button" disabled={creating} onClick={() => void create()}>
               {creating ? '处理中…' : '+ 添加素材'}
+            </button>
+          </div>
+        )}
+        {view === 'publish' && (
+          <div className="wb-toolbar">
+            <button type="button" className="primary-button" disabled={publishScanning} onClick={() => void scanPublish()}>
+              {publishScanning ? '扫描中…' : '扫描确认包'}
             </button>
           </div>
         )}
@@ -621,22 +747,48 @@ export default function Workbench(): JSX.Element {
           )}
 
           {view === 'publish' && (
-            <section className="wb-panel">
-              <div className="wb-section-head">
-                <h2>发布通道</h2>
-                <span>二期</span>
-              </div>
-              <div className="wb-channel-grid">
-                {platformMeta.map((platform) => (
-                  <article key={platform.key} className="wb-channel">
-                    <h3>{platform.label}</h3>
-                    <p>{platform.key === 'fuwuhao' ? '官方 API · 二期接入' : '浏览器 RPA · 二期接入'}</p>
-                    <span className="wb-status wb-status-confirmed">未接入</span>
-                  </article>
-                ))}
-              </div>
-              <div className="wb-hint">确认闸门保持不变；发布通道接入前不会执行任何发布动作。</div>
-            </section>
+            <>
+              <section className="wb-panel">
+                <div className="wb-section-head">
+                  <h2>发布通道</h2>
+                  <span>二期基础架构已接入</span>
+                </div>
+                <div className="wb-channel-grid">
+                  {platformMeta.map((platform) => (
+                    <article key={platform.key} className="wb-channel">
+                      <h3>{platform.label}</h3>
+                      <p>{platform.key === 'fuwuhao' ? '官方 API · 基础就绪' : '浏览器 RPA · 基础就绪'}</p>
+                      <span className="wb-status wb-status-pending">未接实际通道</span>
+                    </article>
+                  ))}
+                </div>
+                <div className="wb-hint">
+                  确认闸门保持不变；真实服务号 API 与 RPA 适配器未注册前，发起发布只会标记失败，不会外部发送。
+                </div>
+              </section>
+
+              <section className="wb-panel">
+                <div className="wb-section-head">
+                  <h2>待发布包</h2>
+                  <span>{publishPackages.length} 个</span>
+                </div>
+                {publishPackages.length === 0 && (
+                  <div className="wb-empty">
+                    还没有确认包。任务在侧滑面板确认后，点击「扫描确认包」导入发布层。
+                  </div>
+                )}
+                <div className="wb-package-list">
+                  {publishPackages.map((pkg) => (
+                    <PublishPackageCard
+                      key={pkg.id}
+                      pkg={pkg}
+                      api={api}
+                      onChanged={() => void reloadPublishPackages()}
+                    />
+                  ))}
+                </div>
+              </section>
+            </>
           )}
 
           {view === 'settings' && (

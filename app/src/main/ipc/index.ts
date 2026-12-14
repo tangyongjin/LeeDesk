@@ -41,7 +41,12 @@ import {
   setClips,
   startMaster
 } from '../workbench'
-import type { WbClip, WbCopy } from '../../shared/types'
+import {
+  listPublishPackages,
+  publishPackage,
+  scanPublishPackages
+} from '../publish'
+import type { WbClip, WbCopy, WbPlatform } from '../../shared/types'
 
 export function registerIpc(): void {
   ipcMain.handle('leedesk:list-topics', () => listTopics())
@@ -178,5 +183,12 @@ export function registerIpc(): void {
   ipcMain.handle('wb:reveal', (_event, dirPath: string) => {
     shell.openPath(dirPath)
     return true
+  })
+
+  // ===== 二期发布基础 =====
+  ipcMain.handle('publish:list', () => listPublishPackages())
+  ipcMain.handle('publish:scan', () => scanPublishPackages())
+  ipcMain.handle('publish:start', (_event, packageId: string, platforms: WbPlatform[]) => {
+    return publishPackage(packageId, platforms)
   })
 }

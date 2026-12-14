@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const electronPaths = vi.hoisted(() => ({
+  appPath: '',
+  userData: ''
+}))
+
+vi.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getAppPath: () => electronPaths.appPath,
+    getPath: () => electronPaths.userData
+  }
+}))
+
+let root = ''
+let workspace = ''
+
+async function loadPublish() {
+  vi.resetModules()
+  process.env.WB_ROOT = workspace
+  electronPaths.appPath = path.join(root, 'app')
+  electronPaths.userData = path.join(root, 'userdata')
+  return await import('../src/main/publish')
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'leedesk-publish-'))
+  workspace = path.join(root, 'workbench')
+  fs.mkdirSync(path.join(workspace, 'output', '2026-12-14-demo'), { recursive: true })
+})
+
+afterEach(() => {
+  vi.resetModules()
+  delete process.env.WB_ROOT
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('确认 manifest 转为发布包并持久化', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'video.mp4')
+  fs.writeFileSync(mediaPath, 'video')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-1',
+    task: 'demo',
+    status: 'confirmed',
+    source: mediaPath,
+    dir: taskDir,
+    transcript: path.join(taskDir, 'transcript.json'),
+    clips: [{ index: 1, title: '高光', start: 0, end: 30 }],
+    copy: {
+      douyin: { title: '抖音标题', body: '内容', tags: '#demo', cover: '封面' },
+      xiaohongshu: { title: '', body: '', tags: '', cover: '' },
+      shipinhao: { title: '', body: '', tags: '', cover: '' },
+      fuwuhao: { title: '', body: '', tags: '', cover: '' }
+    },
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  const packages = publish.scanPublishPackages()
+  expect(packages).toHaveLength(1)
+  expect(packages[0]).toMatchObject({
+    id: 'task-1',
+    taskId: 'task-1',
+    name: 'demo',
+    mediaPath,
+    mediaType: 'source',
+    status: 'pending'
+  })
+  expect(packages[0].platforms.douyin).toMatchObject({
+    channel: 'browser_rpa',
+    status: 'pending'
+  })
+  expect(packages[0].platforms.fuwuhao).toMatchObject({
+    channel: 'wechat_service_api',
+    status: 'pending'
+  })
+
+  const persisted = JSON.parse(
+    fs.readFileSync(path.join(workspace, 'publish', 'packages.json'), 'utf8')
+  ) as unknown[]
+  expect(persisted).toHaveLength(1)
+
+  const rescanned = publish.scanPublishPackages()
+  expect(rescanned).toHaveLength(1)
+  expect(rescanned[0].platforms.douyin.status).toBe('pending')
+  expect(publish.listPublishPackages()).toHaveLength(1)
+})
+
+test('mock 通道成功与失败状态分别持久化', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'video.mp4')
+  fs.writeFileSync(mediaPath, 'video')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-1',
+    task: 'demo',
+    status: 'confirmed',
+    source: mediaPath,
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  publish.scanPublishPackages()
+
+  let douyinCalls = 0
+  let xiaohongshuCalls = 0
+  publish.registerPublishAdapter('douyin', {
+    publish: async () => {
+      douyinCalls += 1
+      return { url: 'https://example.com/douyin', message: '发布成功' }
+    }
+  })
+  publish.registerPublishAdapter('xiaohongshu', {
+    publish: async () => {
+      xiaohongshuCalls += 1
+      throw new Error('平台上传失败')
+    }
+  })
+
+  await expect(publish.publishPackage('task-1', ['douyin', 'xiaohongshu']))
+    .rejects.toThrow('xiaohongshu: 平台上传失败')
+
+  expect(douyinCalls).toBe(1)
+  expect(xiaohongshuCalls).toBe(1)
+  const result = publish.listPublishPackages().find((item) => item.id === 'task-1')
+  expect(result?.status).toBe('failed')
+  expect(result?.platforms.douyin).toMatchObject({
+    status: 'succeeded',
+    url: 'https://example.com/douyin'
+  })
+  expect(result?.platforms.xiaohongshu).toMatchObject({
+    status: 'failed',
+    message: '平台上传失败'
+  })
+
+  const persisted = JSON.parse(
+    fs.readFileSync(path.join(workspace, 'publish', 'packages.json'), 'utf8')
+  ) as Array<{ platforms: Record<string, { status: string }> }>
+  expect(persisted[0].platforms.douyin.status).toBe('succeeded')
+  expect(persisted[0].platforms.xiaohongshu.status).toBe('failed')
+})
+
+test('未注册适配器时安全失败且不调用外部动作', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'video.mp4')
+  fs.writeFileSync(mediaPath, 'video')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-safe',
+    task: 'safe-demo',
+    status: 'confirmed',
+    source: mediaPath,
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  publish.scanPublishPackages()
+  publish.clearPublishAdapters()
+
+  await expect(publish.publishPackage('task-safe', ['shipinhao']))
+    .rejects.toThrow('发布通道尚未接入：shipinhao')
+
+  const result = publish.listPublishPackages().find((item) => item.id === 'task-safe')
+  expect(result?.platforms.shipinhao).toMatchObject({
+    status: 'failed',
+    message: '发布通道尚未接入'
+  })
+})

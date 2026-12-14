@@ -11,8 +11,13 @@ import type {
   UpdateContentInput,
   UpdateIdeaInput,
   UpdateTopicInput,
+  PublishPackage,
   WbClip,
   WbCopy,
+  WbMaterialFile,
+  WbOutputGroup,
+  WbPlatform,
+  WbWorkspaceInfo,
   WorkbenchTask
 } from '../shared/types'
 
@@ -64,5 +69,8 @@ export interface LeeDeskAPI {
   wbConfirm: (taskId: string) => Promise<boolean>
   wbReadTranscript: (taskId: string) => Promise<string>
   wbReveal: (dirPath: string) => Promise<boolean>
+  wbListPublishPackages: () => Promise<PublishPackage[]>
+  wbScanPublishPackages: () => Promise<PublishPackage[]>
+  wbPublishPackage: (packageId: string, platforms: WbPlatform[]) => Promise<PublishPackage>
   wbSubscribe: (cb: () => void) => () => void
 }

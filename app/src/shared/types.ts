@@ -203,6 +203,44 @@ export interface WbWorkspaceInfo {
   readyCount: number
 }
 
+// ===== 发布自动化（二期基础） =====
+
+export type PublishStatus = 'pending' | 'running' | 'succeeded' | 'failed'
+
+export type PublishChannel = 'wechat_service_api' | 'browser_rpa'
+
+export interface PublishChannelState {
+  channel: PublishChannel
+  status: PublishStatus
+  url?: string
+  message?: string
+  startedAt?: string
+  completedAt?: string
+}
+
+export interface PublishPackage {
+  id: string
+  taskId?: string
+  name: string
+  dir: string
+  mediaPath: string
+  mediaType: 'master' | 'source'
+  transcriptPath?: string
+  clips: WbClip[]
+  copy: WbCopy
+  confirmedAt: string
+  status: PublishStatus
+  platforms: Record<WbPlatform, PublishChannelState>
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PublishWorkspaceInfo {
+  workspace: string
+  packagesFile: string
+  count: number
+}
+
 export const emptyWbCopy: WbCopy = {
   douyin: { title: '', body: '', tags: '', cover: '' },
   xiaohongshu: { title: '', body: '', tags: '', cover: '' },

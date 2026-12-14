@@ -468,6 +468,7 @@ export function genDrafts(task: WorkbenchTask): void {
 export function confirmTask(task: WorkbenchTask): void {
   task.status = 'confirmed'
   const manifest = {
+    taskId: task.id,
     task: task.name,
     status: 'confirmed',
     source: task.sourcePath,

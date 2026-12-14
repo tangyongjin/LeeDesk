@@ -1111,3 +1111,28 @@ textarea {
   z-index: 121;
   pointer-events: none;
 }
+.wb-package-list { display: grid; gap: 14px; margin-top: 14px; }
+.wb-package {
+  border: 1px solid var(--wb-border);
+  border-radius: 12px;
+  background: var(--wb-panel);
+  padding: 14px;
+}
+.wb-package-meta { display: flex; align-items: center; gap: 10px; margin: 12px 0; min-width: 0; }
+.wb-package-meta code { min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--wb-muted); }
+.wb-platform-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.wb-platform-state {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 10px;
+  border: 1px solid var(--wb-border);
+  border-radius: 9px;
+}
+.wb-platform-state span { font-weight: 600; font-size: 13px; }
+.wb-platform-state small, .wb-platform-state em { grid-column: 1 / -1; font-style: normal; color: var(--wb-muted); }
+.wb-package-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.wb-error-text { color: #ef4444; font-size: 12px; overflow-wrap: anywhere; }
+.wb-status-pending { background: #3b3b42; color: #d1d5db; }
+.wb-status-succeeded { background: #1f3d2b; color: #7ee2a8; }

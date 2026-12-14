@@ -8,7 +8,7 @@ import type {
   UpdateIdeaInput,
   UpdateTopicInput
 } from '../shared/types'
-import type { WbClip, WbCopy } from '../shared/types'
+import type { WbClip, WbCopy, WbPlatform, PublishPackage } from '../shared/types'
 
 contextBridge.exposeInMainWorld('leedesk', {
   listTopics: () => ipcRenderer.invoke('leedesk:list-topics'),
@@ -58,6 +58,10 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbConfirm: (taskId: string) => ipcRenderer.invoke('wb:confirm', taskId),
   wbReadTranscript: (taskId: string) => ipcRenderer.invoke('wb:read-transcript', taskId),
   wbReveal: (dirPath: string) => ipcRenderer.invoke('wb:reveal', dirPath),
+  wbListPublishPackages: (): Promise<PublishPackage[]> => ipcRenderer.invoke('publish:list'),
+  wbScanPublishPackages: (): Promise<PublishPackage[]> => ipcRenderer.invoke('publish:scan'),
+  wbPublishPackage: (packageId: string, platforms: WbPlatform[]): Promise<PublishPackage> =>
+    ipcRenderer.invoke('publish:start', packageId, platforms),
   wbSubscribe: (cb: () => void) => {
     const handler = () => cb()
     ipcRenderer.on('wb:tasks-updated', handler)
