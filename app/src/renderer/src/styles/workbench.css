@@ -111,6 +111,16 @@
   box-shadow: 0 8px 20px rgba(67, 56, 202, 0.24);
 }
 
+.wb-page button:not(.wb-panel-close):hover:not(:disabled),
+.wb-page button:not(.wb-panel-close):focus-visible {
+  color: #263244;
+}
+
+.wb-page .primary-button:hover:not(:disabled),
+.wb-page .primary-button:focus-visible {
+  color: #fff;
+}
+
 .wb-page .wb-mini {
   color: var(--wb-danger);
   background: var(--wb-danger-bg);
@@ -343,6 +353,25 @@
 
   .wb-page button:not(.wb-panel-close) {
     color: #e7ebf4;
+  }
+
+  .wb-page button:not(.wb-panel-close):hover:not(:disabled),
+  .wb-page button:not(.wb-panel-close):focus-visible,
+  .wb-nav button:hover:not(:disabled),
+  .wb-nav button:focus-visible,
+  .wb-tabs button:hover:not(:disabled),
+  .wb-tabs button:focus-visible {
+    color: #e7ebf4;
+  }
+
+  .wb-page .primary-button:hover:not(:disabled),
+  .wb-page .primary-button:focus-visible {
+    color: #fff;
+  }
+
+  .wb-page .wb-mini:hover:not(:disabled),
+  .wb-page .wb-mini:focus-visible {
+    color: #ffd0cc;
   }
 
   .wb-page button:disabled {
