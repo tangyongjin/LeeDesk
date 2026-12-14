@@ -5,6 +5,7 @@ import { registerIpc } from './ipc'
 import { getSettings } from './settings'
 import { getWorkspaceInfo, setTasksChangedHandler, startInboxWatcher, stopInboxWatcher } from './workbench'
 import { registerCommentSender } from './analytics'
+import { createBrowserCommentSender } from './comments/adapters/browser'
 import { registerPublishAdapter } from './publish'
 import { createWeChatCommentSender, createWeChatServiceAdapter } from './publish/adapters/wechat'
 import {
@@ -89,6 +90,9 @@ app.whenReady().then(() => {
   registerPublishAdapter('xiaohongshu', createXiaohongshuRpaAdapter())
   registerPublishAdapter('shipinhao', createShipinhaoRpaAdapter())
   registerPublishAdapter('fuwuhao', createWeChatServiceAdapter())
+  registerCommentSender('douyin', createBrowserCommentSender('douyin'))
+  registerCommentSender('xiaohongshu', createBrowserCommentSender('xiaohongshu'))
+  registerCommentSender('shipinhao', createBrowserCommentSender('shipinhao'))
   registerCommentSender('fuwuhao', createWeChatCommentSender())
   registerIpc()
   const win = createWindow()

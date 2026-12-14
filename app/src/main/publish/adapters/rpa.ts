@@ -153,6 +153,16 @@ export async function openRpaLogin(platform: WbPlatform): Promise<RpaLoginSessio
   }
 }
 
+export async function openRpaCommentPage(
+  platform: Exclude<WbPlatform, 'fuwuhao'>,
+  commentUrl: string
+): Promise<Page> {
+  const session = await getOrCreateLoginSession(platform)
+  const page = await session.context.newPage()
+  await page.goto(commentUrl, { waitUntil: 'domcontentloaded' })
+  return page
+}
+
 export async function closeRpaLoginSessions(): Promise<void> {
   const contexts = [...loginSessions.values()]
   loginSessions.clear()

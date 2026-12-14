@@ -720,6 +720,7 @@ function AnalyticsCommentRow(props: {
         </span>
       </header>
       <p>{comment.text}</p>
+      {comment.externalCommentId && <small>平台评论 ID：{comment.externalCommentId}</small>}
       <textarea value={reply} rows={2} onChange={(e) => setReply(e.target.value)} placeholder="回复建议（不自动发送）" />
       <div className="wb-file-actions">
         <button type="button" disabled={busy} onClick={() => void run(() => window.leedesk.wbSuggestCommentReply(comment.id, reply))}>保存建议</button>

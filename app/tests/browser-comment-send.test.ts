@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { AnalyticsComment } from '../src/shared/types'
+
+const launchPersistentContext = vi.fn()
+vi.mock('playwright', () => ({
+  chromium: {
+    launchPersistentContext: (...args: Parameters<typeof launchPersistentContext>) =>
+      launchPersistentContext(...args)
+  }
+}))
+
+let root = ''
+let workspace = ''
+
+function createContext() {
+  const page = {
+    goto: vi.fn(),
+    waitForSelector: vi.fn(),
+    fill: vi.fn(),
+    locator: vi.fn(() => ({ last: () => ({ click: vi.fn() }) })),
+    url: vi.fn(() => 'https://platform.example/comment/wx-1')
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  return { page, context }
+}
+
+function comment(): AnalyticsComment {
+  const now = new Date('2026-12-14T00:00:00.000Z').toISOString()
+  return {
+    id: 'local-1',
+    platform: 'douyin',
+    contentId: 'content-1',
+    externalCommentId: 'comment-1',
+    author: '用户A',
+    text: '测试评论',
+    replySuggestion: '测试回复',
+    status: 'confirmed',
+    confirmedReply: '测试回复',
+    confirmedAt: now,
+    createdAt: now
+  }
+}
+
+function writeConfig(): void {
+  const config = {
+    douyin: {
+      commentUrlTemplate: 'https://platform.example/comment/{externalCommentId}',
+      replyInputSelector: '[data-test=reply]',
+      submitSelector: '[data-test=submit]',
+      successSelector: '[data-test=success]'
+    }
+  }
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'comment-rpa.json'), JSON.stringify(config))
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'leedesk-comment-rpa-'))
+  workspace = path.join(root, 'workbench')
+  process.env.WB_ROOT = workspace
+  launchPersistentContext.mockReset()
+})
+
+afterEach(() => {
+  vi.resetModules()
+  delete process.env.WB_ROOT
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('未配置浏览器评论时不启动浏览器', async () => {
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const sender = createBrowserCommentSender('douyin')
+
+  await expect(sender.send({ comment: comment(), reply: '测试回复' }))
+    .rejects.toThrow('浏览器评论发送未配置')
+  expect(launchPersistentContext).not.toHaveBeenCalled()
+})
+
+test('缺少平台评论 ID 时不启动浏览器', async () => {
+  writeConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const data = comment()
+  data.externalCommentId = undefined
+  const sender = createBrowserCommentSender('douyin')
+
+  await expect(sender.send({ comment: data, reply: '测试回复' }))
+    .rejects.toThrow('douyin 评论缺少 externalCommentId')
+  expect(launchPersistentContext).not.toHaveBeenCalled()
+})
+
+test('浏览器评论回复成功并确认成功选择器', async () => {
+  writeConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const { page, context } = createContext()
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('douyin')
+
+  const result = await sender.send({ comment: comment(), reply: '测试回复' })
+
+  expect(launchPersistentContext).toHaveBeenCalledWith(
+    path.join(workspace, 'rpa-profiles', 'douyin'),
+    expect.anything()
+  )
+  expect(page.goto).toHaveBeenCalledWith('https://platform.example/comment/comment-1', {
+    waitUntil: 'domcontentloaded'
+  })
+  expect(page.waitForSelector).toHaveBeenCalledWith('[data-test=reply]', expect.anything())
+  expect(page.fill).toHaveBeenCalledWith('[data-test=reply]', '测试回复')
+  expect(page.locator).toHaveBeenCalledWith('[data-test=submit]')
+  expect(page.waitForSelector).toHaveBeenCalledWith('[data-test=success]', expect.anything())
+  expect(result.message).toContain('评论回复已提交并确认')
+  expect(context.close).not.toHaveBeenCalled()
+})
+
+test('提交按钮失败时返回可定位错误', async () => {
+  writeConfig()
+  const { createBrowserCommentSender } = await import('../src/main/comments/adapters/browser')
+  const { page, context } = createContext()
+  page.locator.mockImplementation(() => ({
+    last: () => ({ click: vi.fn(async () => { throw new Error('submit button not found') }) })
+  }))
+  launchPersistentContext.mockResolvedValue(context)
+  const sender = createBrowserCommentSender('douyin')
+
+  await expect(sender.send({ comment: comment(), reply: '测试回复' }))
+    .rejects.toThrow('douyin 评论回复发送失败：submit button not found')
+  expect(page.fill).toHaveBeenCalledWith('[data-test=reply]', '测试回复')
+})

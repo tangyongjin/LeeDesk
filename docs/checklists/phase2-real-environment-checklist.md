@@ -222,7 +222,23 @@
 - [ ] 服务号评论先点击「人工确认」，再点击「发送已确认回复」。
 - [ ] 预期：服务号 API 成功后状态变为「已发送」；失败时保持「已人工确认」。
 - [ ] 未配置服务号凭据或缺少外部评论 ID 时，预期明确失败且不调用 API。
-- [ ] 注意：抖音、小红书、视频号评论外发适配器尚未接入；不能将「人工确认后建议」视为已发送。
+- [ ] 抖音、小红书、视频号使用 `workbench/config/comment-rpa.json` 配置评论页与选择器。
+- [ ] 配置字段：
+
+  ```json
+  {
+    "douyin": {
+      "commentUrlTemplate": "https://.../{externalCommentId}",
+      "replyInputSelector": "平台回复输入框选择器",
+      "submitSelector": "平台提交按钮选择器",
+      "successSelector": "平台成功提示选择器"
+    }
+  }
+  ```
+
+- [ ] 三平台评论发送前，先确认快照评论带 `externalCommentId`。
+- [ ] 发送失败或成功确认选择器未出现时，状态必须保持 `confirmed`。
+- [ ] 浏览器提交成功后，人工复核平台页面；`workbench/config/` 与 `workbench/rpa-profiles/` 不提交。
 
 ### 6.3 账号状态
 
