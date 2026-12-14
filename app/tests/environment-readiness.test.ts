@@ -76,6 +76,9 @@ test('AppID 格式异常时提示注意且不输出凭据', async () => {
   expect(service?.detail).toContain('AppID 格式不像标准服务号 AppID')
   expect(service?.detail).not.toContain('wrong-app-id')
   expect(service?.detail).not.toContain('secret-value')
+  expect(result.ready).toBe(false)
+  const blockedIds = result.checks.filter((check) => check.status === 'blocked').map((check) => check.id)
+  expect(blockedIds).toEqual([])
 })
 
 test('服务号凭据文件权限过宽时提示注意', async () => {

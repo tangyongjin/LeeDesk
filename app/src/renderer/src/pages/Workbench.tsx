@@ -1448,8 +1448,8 @@ export default function Workbench(): JSX.Element {
                   {environment === null && !environmentError && <li><small>{environmentChecking ? '检查中…' : '未检查'}</small></li>}
                   {environment && (
                     <li>
-                      <div><small>{environment.ready ? '真实环境就绪检查通过。' : '存在阻塞项；请先处理后重新检查。'}</small></div>
-                      <span className={`wb-status ${environment.ready ? 'wb-status-succeeded' : 'wb-status-failed'}`}>{environment.ready ? '通过' : '未就绪'}</span>
+                      <div><small>{environment.ready ? '真实环境就绪检查通过。' : environment.checks.some((check) => check.status === 'blocked') ? '存在阻塞项；请先处理后重新检查。' : '存在注意项；建议处理后重新检查。'}</small></div>
+                      <span className={`wb-status ${environment.ready ? 'wb-status-succeeded' : environment.checks.some((check) => check.status === 'blocked') ? 'wb-status-failed' : 'wb-status-pending'}`}>{environment.ready ? '通过' : environment.checks.some((check) => check.status === 'blocked') ? '阻塞' : '注意'}</span>
                     </li>
                   )}
                 </ul>

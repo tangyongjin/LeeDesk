@@ -20,7 +20,7 @@
 - [ ] 使用 Node v22：`cd app && source ~/.nvm/nvm.sh && nvm use`。
 - [ ] 安装依赖：`cd app && npm install`。
 - [ ] 自动回归：`cd app && npm test`，预期当前 16 个测试文件、83 条用例通过。
-- [ ] 本地就绪检查：`cd app && npm run check:environment`；服务号凭据未填写时预期提示阻塞，且不输出凭据值。
+- [ ] 本地就绪检查：`cd app && npm run check:environment`；硬阻塞项提示「存在阻塞项」，仅 AppID 格式等风险时提示「存在注意项」，且不输出凭据值。
 - [ ] 打开「设置」页，使用「真实环境就绪检查」复核相同状态；界面只显示配置来源，不显示凭据值。
 - [ ] 服务号凭据填写后，在「设置」页点击「检查微信 API」；预期只调用 access token，返回 IP 白名单错误时不显示 token。
 - [x] 2026-12-14 实测：当前凭据返回 `40013 invalid appid`；需修正 AppID 后重新检查。
