@@ -67,7 +67,16 @@ import {
   scanPublishPackages
 } from '../publish'
 import { closeRpaLoginSessions, openRpaLogin } from '../publish/adapters/rpa'
-import type { AnalyticsSnapshot, AppSettings, GenerationAssetKind, WbClip, WbCopy, WbPlatform } from '../../shared/types'
+import { checkBrowserCommentRpaConfig } from '../comments/adapters/browser'
+import type {
+  AnalyticsSnapshot,
+  AppSettings,
+  CommentRpaCheckInput,
+  GenerationAssetKind,
+  WbClip,
+  WbCopy,
+  WbPlatform
+} from '../../shared/types'
 
 export function registerIpc(): void {
   ipcMain.handle('leedesk:list-topics', () => listTopics())
@@ -226,6 +235,8 @@ export function registerIpc(): void {
   ipcMain.handle('analytics:send-reply', (_event, commentId: string) => sendCommentReply(commentId))
   ipcMain.handle('analytics:collect-browser', (_event, recordId: string) =>
     collectBrowserAnalyticsRecord(recordId))
+  ipcMain.handle('comments:check-rpa', (_event, input: CommentRpaCheckInput) =>
+    checkBrowserCommentRpaConfig(input.platform, input))
 
   // ===== 生成增强 =====
   ipcMain.handle('generation:list-assets', () => listGenerationAssets())

@@ -182,6 +182,21 @@ export interface AnalyticsSnapshot {
   accounts?: AnalyticsAccountStatus[]
 }
 
+export interface CommentRpaCheckInput {
+  platform: Exclude<WbPlatform, 'fuwuhao'>
+  externalCommentId?: string
+  contentId?: string
+}
+
+export interface CommentRpaCheckResult {
+  platform: Exclude<WbPlatform, 'fuwuhao'>
+  url: string
+  replyInputSelector: string
+  submitSelector: string
+  successSelector: string
+  message: string
+}
+
 export interface AnalyticsSummary {
   metrics: AnalyticsMetrics
   posts: number

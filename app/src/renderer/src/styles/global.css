@@ -967,6 +967,45 @@ textarea {
 .wb-channel h3 { margin-bottom: 6px; font-size: 14px; }
 .wb-channel p { color: var(--wb-muted); font-size: 12px; margin-bottom: 10px; }
 
+.wb-comment-check {
+  margin-top: 16px;
+  border-top: 1px solid var(--wb-border);
+  padding-top: 14px;
+}
+
+.wb-comment-check p {
+  color: var(--wb-muted);
+  font-size: 12px;
+  margin: 6px 0 10px;
+}
+
+.wb-comment-check-form {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.wb-comment-check-form select,
+.wb-comment-check-form input {
+  border: 1px solid var(--wb-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wb-text);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.wb-comment-check-result {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.wb-comment-check-result small {
+  color: var(--wb-muted);
+  overflow-wrap: anywhere;
+}
+
 .wb-setting-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -13,6 +13,8 @@ import type {
   UpdateTopicInput,
   AnalyticsComment,
   AnalyticsOverview,
+  CommentRpaCheckInput,
+  CommentRpaCheckResult,
   GenerationAsset,
   GenerationAssetKind,
   GenerationRun,
@@ -85,6 +87,7 @@ export interface LeeDeskAPI {
   wbSendCommentReply: (commentId: string) => Promise<AnalyticsComment>
   wbCollectAnalyticsRecord: (recordId: string) => Promise<AnalyticsOverview>
   wbSkipComment: (commentId: string) => Promise<AnalyticsComment>
+  wbCheckCommentRpa: (input: CommentRpaCheckInput) => Promise<CommentRpaCheckResult>
   wbListGenerationAssets: () => Promise<GenerationAsset[]>
   wbListGenerationRuns: () => Promise<GenerationRun[]>
   wbGenerationInfo: () => Promise<{ workspace: string; assets: number; runs: number }>

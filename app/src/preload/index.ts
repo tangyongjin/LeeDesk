@@ -12,6 +12,8 @@ import type {
   AnalyticsComment,
   AnalyticsOverview,
   AppSettingsInfo,
+  CommentRpaCheckInput,
+  CommentRpaCheckResult,
   GenerationAsset,
   GenerationAssetKind,
   GenerationRun,
@@ -79,6 +81,8 @@ contextBridge.exposeInMainWorld('leedesk', {
     ipcRenderer.invoke('analytics:collect-browser', recordId),
   wbSkipComment: (commentId: string): Promise<AnalyticsComment> =>
     ipcRenderer.invoke('analytics:skip-comment', commentId),
+  wbCheckCommentRpa: (input: CommentRpaCheckInput): Promise<CommentRpaCheckResult> =>
+    ipcRenderer.invoke('comments:check-rpa', input),
   wbListGenerationAssets: (): Promise<GenerationAsset[]> => ipcRenderer.invoke('generation:list-assets'),
   wbListGenerationRuns: (): Promise<GenerationRun[]> => ipcRenderer.invoke('generation:list-runs'),
   wbGenerationInfo: (): Promise<{ workspace: string; assets: number; runs: number }> =>

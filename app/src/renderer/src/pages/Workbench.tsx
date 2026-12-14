@@ -5,6 +5,7 @@ import type {
   AnalyticsRecord,
   AnalyticsOverview,
   AppSettingsInfo,
+  CommentRpaCheckResult,
   GenerationAsset,
   GenerationAssetKind,
   GenerationMode,
@@ -920,6 +921,11 @@ export default function Workbench(): JSX.Element {
   const [appSettings, setAppSettings] = useState<AppSettingsInfo | null>(null)
   const [settingsSaving, setSettingsSaving] = useState<'notifications' | 'login' | null>(null)
   const [rpaOpening, setRpaOpening] = useState<WbPlatform | null>(null)
+  const [commentCheckPlatform, setCommentCheckPlatform] = useState<Exclude<WbPlatform, 'fuwuhao'>>('douyin')
+  const [commentCheckExternalId, setCommentCheckExternalId] = useState('')
+  const [commentCheckContentId, setCommentCheckContentId] = useState('')
+  const [commentChecking, setCommentChecking] = useState(false)
+  const [commentCheckResult, setCommentCheckResult] = useState<CommentRpaCheckResult | null>(null)
 
   const reloadTasks = useCallback(async () => {
     setTasks(await api.wbList())
@@ -1010,6 +1016,27 @@ export default function Workbench(): JSX.Element {
       window.alert(error instanceof Error ? error.message : String(error))
     } finally {
       setRpaOpening(null)
+    }
+  }
+
+  const checkCommentRpa = async (): Promise<void> => {
+    if (!commentCheckExternalId.trim()) {
+      setCommentCheckResult(null)
+      window.alert('请填写真实平台外部评论 ID，用于打开评论页检查。')
+      return
+    }
+    setCommentChecking(true)
+    setCommentCheckResult(null)
+    try {
+      setCommentCheckResult(await api.wbCheckCommentRpa({
+        platform: commentCheckPlatform,
+        externalCommentId: commentCheckExternalId.trim(),
+        contentId: commentCheckContentId.trim() || undefined
+      }))
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error))
+    } finally {
+      setCommentChecking(false)
     }
   }
 
@@ -1212,6 +1239,49 @@ export default function Workbench(): JSX.Element {
                 </div>
                 <div className="wb-hint">
                   确认闸门保持不变；「打开登录」只打开创作平台，「发起发布」会执行真实发布。
+                </div>
+                <div className="wb-comment-check">
+                  <strong>评论配置检查</strong>
+                  <p>
+                    只打开评论页验证登录态和选择器，不填写、不提交回复。请输入平台真实的外部评论 ID。
+                  </p>
+                  <div className="wb-comment-check-form">
+                    <select
+                      value={commentCheckPlatform}
+                      onChange={(event) => {
+                        setCommentCheckPlatform(event.target.value as Exclude<WbPlatform, 'fuwuhao'>)
+                        setCommentCheckResult(null)
+                      }}
+                    >
+                      <option value="douyin">抖音</option>
+                      <option value="xiaohongshu">小红书</option>
+                      <option value="shipinhao">视频号</option>
+                    </select>
+                    <input
+                      value={commentCheckExternalId}
+                      onChange={(event) => setCommentCheckExternalId(event.target.value)}
+                      placeholder="外部评论 ID"
+                    />
+                    <input
+                      value={commentCheckContentId}
+                      onChange={(event) => setCommentCheckContentId(event.target.value)}
+                      placeholder="内容 ID（可选）"
+                    />
+                    <button
+                      type="button"
+                      disabled={commentChecking}
+                      onClick={() => void checkCommentRpa()}
+                    >
+                      {commentChecking ? '检查中…' : '检查配置'}
+                    </button>
+                  </div>
+                  {commentCheckResult && (
+                    <div className="wb-comment-check-result">
+                      <span className="wb-status wb-status-succeeded">检查通过</span>
+                      <small>{commentCheckResult.message}</small>
+                      <small>页面：{commentCheckResult.url}</small>
+                    </div>
+                  )}
                 </div>
               </section>
 

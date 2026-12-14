@@ -27,7 +27,7 @@ function createContext() {
     pages: vi.fn(() => [] as unknown[]),
     newPage: vi.fn(async () => page),
     once: vi.fn(),
-    close: vi.fn()
+    close: vi.fn().mockResolvedValue(undefined)
   }
   return { page, context }
 }
@@ -118,6 +118,70 @@ test('浏览器评论回复成功并确认成功选择器', async () => {
   expect(page.waitForSelector).toHaveBeenCalledWith('[data-test=success]', expect.anything())
   expect(result.message).toContain('评论回复已提交并确认')
   expect(context.close).not.toHaveBeenCalled()
+})
+
+test('评论配置安全检查不填写且不提交回复', async () => {
+  writeConfig()
+  const { checkBrowserCommentRpaConfig } = await import('../src/main/comments/adapters/browser')
+  const page = {
+    goto: vi.fn(),
+    waitForSelector: vi.fn().mockResolvedValue({}),
+    fill: vi.fn(),
+    locator: vi.fn().mockImplementation(() => ({
+      first: () => ({ waitFor: vi.fn() }),
+      count: vi.fn().mockResolvedValue(0)
+    })),
+    url: vi.fn(() => 'https://platform.example/comment/wx-1'),
+    close: vi.fn().mockResolvedValue(undefined)
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+
+  const result = await checkBrowserCommentRpaConfig('douyin', {
+    externalCommentId: 'wx-1',
+    contentId: 'content-1'
+  })
+
+  expect(page.goto).toHaveBeenCalledWith('https://platform.example/comment/wx-1', {
+    waitUntil: 'domcontentloaded'
+  })
+  expect(page.waitForSelector).toHaveBeenCalledWith('[data-test=reply]', expect.anything())
+  expect(page.locator).toHaveBeenCalledWith('[data-test=submit]')
+  expect(page.locator).toHaveBeenCalledWith('[data-test=success]')
+  expect(page.fill).not.toHaveBeenCalled()
+  expect(page.close).toHaveBeenCalledTimes(1)
+  expect(context.close).not.toHaveBeenCalled()
+  expect(result.message).toContain('未填写、未提交回复')
+})
+
+test('评论配置检查发现回复框缺失时明确失败并关闭页面', async () => {
+  writeConfig()
+  const { checkBrowserCommentRpaConfig } = await import('../src/main/comments/adapters/browser')
+  const page = {
+    goto: vi.fn(),
+    waitForSelector: vi.fn().mockRejectedValue(new Error('reply selector not found')),
+    fill: vi.fn(),
+    locator: vi.fn(),
+    url: vi.fn(() => 'https://platform.example/comment/wx-1'),
+    close: vi.fn().mockResolvedValue(undefined)
+  }
+  const context = {
+    pages: vi.fn(() => [] as unknown[]),
+    newPage: vi.fn(async () => page),
+    once: vi.fn(),
+    close: vi.fn()
+  }
+  launchPersistentContext.mockResolvedValue(context)
+
+  await expect(checkBrowserCommentRpaConfig('douyin', { externalCommentId: 'wx-1' }))
+    .rejects.toThrow('douyin 评论发送配置检查失败：reply selector not found')
+  expect(page.fill).not.toHaveBeenCalled()
+  expect(page.close).toHaveBeenCalledTimes(1)
 })
 
 test('提交按钮失败时返回可定位错误', async () => {

@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import type { Page } from 'playwright'
 import type { CommentSendResult, CommentSender } from '../../analytics'
 import { openRpaCommentPage } from '../../publish/adapters/rpa'
-import type { WbPlatform } from '../../../shared/types'
+import type { CommentRpaCheckInput, CommentRpaCheckResult, WbPlatform } from '../../../shared/types'
 
 export interface BrowserCommentPlatformConfig {
   commentUrlTemplate: string
@@ -88,5 +89,44 @@ export function createBrowserCommentSender(
         throw new Error(`${platform} 评论回复发送失败：${message}`)
       }
     }
+  }
+}
+
+export async function checkBrowserCommentRpaConfig(
+  platform: Exclude<WbPlatform, 'fuwuhao'>,
+  input: Omit<CommentRpaCheckInput, 'platform'> = {}
+): Promise<CommentRpaCheckResult> {
+  const config = readConfig(platform)
+  const externalCommentId = input.externalCommentId?.trim() || 'rpa-config-check'
+  const contentId = input.contentId?.trim() || ''
+  const url = config.commentUrlTemplate
+    .replaceAll('{externalCommentId}', encodeURIComponent(externalCommentId))
+    .replaceAll('{contentId}', encodeURIComponent(contentId))
+    .replaceAll('{commentId}', encodeURIComponent('rpa-config-check'))
+
+  let page: Page | null = null
+  try {
+    page = await openRpaCommentPage(platform, url)
+    await page.waitForSelector(config.replyInputSelector, {
+      state: 'visible',
+      timeout: 15_000
+    })
+    const submitButton = page.locator(config.submitSelector).first()
+    await submitButton.waitFor({ state: 'visible', timeout: 15_000 })
+    await page.locator(config.successSelector).count()
+
+    return {
+      platform,
+      url,
+      replyInputSelector: config.replyInputSelector,
+      submitSelector: config.submitSelector,
+      successSelector: config.successSelector,
+      message: '评论发送配置检查通过；本次未填写、未提交回复。'
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(`${platform} 评论发送配置检查失败：${message}`)
+  } finally {
+    if (page) await page.close().catch(() => undefined)
   }
 }
