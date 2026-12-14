@@ -12,6 +12,8 @@ import type {
   GenerationAssetKind,
   GenerationMode,
   GenerationRun,
+  DigitalHumanProviderStatus,
+  GenerationWorkspaceInfo,
   PublishChannelInfo,
   PublishPackage,
   WbClip,
@@ -36,6 +38,12 @@ const stepStatusLabels: Record<string, string> = {
   done: '完成',
   failed: '失败',
   skipped: '跳过'
+}
+
+const digitalHumanStatusLabels: Record<DigitalHumanProviderStatus, string> = {
+  unconfigured: '未接入',
+  ready: '已接入',
+  invalid: '配置错误'
 }
 
 const statusLabels: Record<string, string> = {
@@ -175,6 +183,7 @@ function TaskCard(props: {
   const [clips, setClips] = useState<WbClip[]>(task.clips)
   const [copy, setCopy] = useState<WbCopy>(task.copy)
   const [clipTab, setClipTab] = useState<'clips' | 'copy' | 'generation'>('clips')
+  const [generationInfo, setGenerationInfo] = useState<GenerationWorkspaceInfo | null>(null)
   const [generationAssets, setGenerationAssets] = useState<GenerationAsset[]>([])
   const [generationRuns, setGenerationRuns] = useState<GenerationRun[]>([])
   const [assetKind, setAssetKind] = useState<GenerationAssetKind>('broll')
@@ -206,6 +215,7 @@ function TaskCard(props: {
   }
 
   const reloadGeneration = async (): Promise<void> => {
+    setGenerationInfo(await api.wbGenerationInfo())
     setGenerationAssets(await api.wbListGenerationAssets())
     setGenerationRuns(await api.wbListGenerationRuns())
   }
@@ -354,6 +364,13 @@ function TaskCard(props: {
                 >
                   四平台文案
                 </button>
+                <button
+                  type="button"
+                  className={clipTab === 'generation' ? 'active' : ''}
+                  onClick={() => setClipTab('generation')}
+                >
+                  生成增强
+                </button>
               </div>
 
               {clipTab === 'generation' && (
@@ -429,6 +446,14 @@ function TaskCard(props: {
                       }}
                     >
                       <h4>发起生成增强</h4>
+                      {generationInfo && (
+                        <div>
+                          <small>
+                            外部数字人模型：{digitalHumanStatusLabels[generationInfo.digitalHuman.status]}
+                            {generationInfo.digitalHuman.message ? ` · ${generationInfo.digitalHuman.message}` : ''}
+                          </small>
+                        </div>
+                      )}
                       <select value={mode} onChange={(e) => setMode(e.target.value as GenerationMode)}>
                         <option value="digital_human">数字人播报</option>
                         <option value="broll">B-roll 画面补充</option>
@@ -448,7 +473,7 @@ function TaskCard(props: {
                         ))}
                       </select>
                       {mode === 'digital_human' && (
-                        <input value={textPrompt} onChange={(e) => setTextPrompt(e.target.value)} placeholder="数字人播报提示（当前使用源音频）" />
+                        <input value={textPrompt} onChange={(e) => setTextPrompt(e.target.value)} placeholder={generationInfo?.digitalHuman.status === 'ready' ? '播报文本 / 模型提示' : '数字人播报提示（当前使用源音频）'} />
                       )}
                       <button type="submit" disabled={generationBusy || !generationSource || !selectedAssetId}>
                         {generationBusy ? '生成中…' : '开始合成（带 AI 标识）'}

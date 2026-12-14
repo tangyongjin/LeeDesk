@@ -117,6 +117,94 @@ test('数字人合成调用 ffmpeg 并强制 AI 标识', async () => {
   expect(listGenerationRuns()[0].message).toContain('自有素材库')
 })
 
+test('外部数字人模型通过 command 模板生成并强制 AI 标识', async () => {
+  const asset = await importAsset('digital_human')
+  const source = mediaFile('voice.wav')
+  const taskDir = path.join(root, 'task')
+  fs.mkdirSync(taskDir)
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  const command = path.join(root, 'model-runner')
+  fs.writeFileSync(command, 'model runner')
+  const rawOutputPath = path.join(taskDir, 'generation', 'will-be-replaced.mp4')
+  fs.writeFileSync(path.join(workspace, 'config', 'digital-human.json'), JSON.stringify({
+    enabled: true,
+    name: 'Test Human Model',
+    command,
+    args: [
+      '--image', '{assetPath}',
+      '--audio', '{audioPath}',
+      '--prompt', '{prompt}',
+      '--output', '{rawOutputPath}'
+    ],
+    timeoutMs: 900000
+  }))
+  spawnMock.mockImplementation((binary: string, args: string[]) => {
+    if (binary === command) {
+      const output = args[args.length - 1]
+      fs.writeFileSync(output, 'raw digital human video')
+    }
+    return fakeChild(0)
+  })
+  const { createGenerationRun, listGenerationRuns, getGenerationWorkspaceInfo } = await import('../src/main/generation')
+  expect(getGenerationWorkspaceInfo().digitalHuman.status).toBe('ready')
+
+  const run = await createGenerationRun({
+    taskId: 'task-1',
+    taskName: 'demo',
+    taskDir,
+    sourcePath: source,
+    mode: 'digital_human',
+    assetIds: [asset.id],
+    textPrompt: '开场播报'
+  })
+
+  expect(spawnMock).toHaveBeenCalledTimes(2)
+  const [modelBinary, modelArgs] = spawnMock.mock.calls[0]
+  const argv = modelArgs as string[]
+  expect(modelBinary).toBe(command)
+  expect(argv).toContain(asset.path)
+  expect(argv).toContain(source)
+  expect(argv).toContain('开场播报')
+  expect(argv.some((arg) => arg.startsWith(path.join(taskDir, 'generation', 'digital_human-external-')))).toBe(true)
+  expect(fs.existsSync(rawOutputPath)).toBe(false)
+
+  const [postBinary, postArgs] = spawnMock.mock.calls[1]
+  const postArgv = postArgs as string[]
+  expect(postBinary).toBe('ffmpeg')
+  expect(postArgv[postArgv.indexOf('-filter_complex') + 1]).toContain('AI 生成')
+  expect(postArgv[postArgv.length - 1]).toBe(run.outputPath)
+  expect(run.message).toContain('Test Human Model')
+  expect(listGenerationRuns()[0].status).toBe('succeeded')
+})
+
+test('外部数字人模型配置无效时直接失败且显示状态', async () => {
+  const asset = await importAsset('digital_human')
+  const source = mediaFile('voice.wav')
+  const taskDir = path.join(root, 'task')
+  fs.mkdirSync(taskDir)
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'digital-human.json'), JSON.stringify({
+    enabled: true,
+    name: 'Broken Model',
+    command: path.join(root, 'model-runner'),
+    args: ['--image', '{assetPath}']
+  }))
+  const { createGenerationRun, listGenerationRuns, getGenerationWorkspaceInfo } = await import('../src/main/generation')
+  const provider = getGenerationWorkspaceInfo().digitalHuman
+  expect(provider.status).toBe('invalid')
+  expect(provider.message).toContain('{rawOutputPath}')
+
+  await expect(createGenerationRun({
+    taskId: 'task-1',
+    taskName: 'demo',
+    taskDir,
+    sourcePath: source,
+    mode: 'digital_human',
+    assetIds: [asset.id]
+  })).rejects.toThrow('外部数字人模型配置无效')
+  expect(listGenerationRuns()[0].status).toBe('failed')
+})
+
 test('B-roll 匹配与合成保留源音频并带标识', async () => {
   const broll = await importAsset('broll')
   const presenter = await importAsset('presenter')

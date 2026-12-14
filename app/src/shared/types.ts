@@ -263,12 +263,23 @@ export interface GenerationRun {
   createdAt: string
 }
 
+export type DigitalHumanProviderStatus = 'unconfigured' | 'ready' | 'invalid'
+
+export interface DigitalHumanProviderInfo {
+  status: DigitalHumanProviderStatus
+  name: string
+  configFile: string
+  command?: string
+  message?: string
+}
+
 export interface GenerationWorkspaceInfo {
   workspace: string
   registryFile: string
   assetsDir: string
   assets: number
   runs: number
+  digitalHuman: DigitalHumanProviderInfo
 }
 
 export interface GenerationRunInput {

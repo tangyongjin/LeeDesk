@@ -19,6 +19,7 @@ import type {
   GenerationAsset,
   GenerationAssetKind,
   GenerationRun,
+  GenerationWorkspaceInfo,
   GenerationRunInput,
   WbClip, WbCopy, WbPlatform, PublishPackage, PublishChannelInfo, RpaLoginSession } from '../shared/types'
 
@@ -91,7 +92,7 @@ contextBridge.exposeInMainWorld('leedesk', {
     ipcRenderer.invoke('comments:check-rpa', input),
   wbListGenerationAssets: (): Promise<GenerationAsset[]> => ipcRenderer.invoke('generation:list-assets'),
   wbListGenerationRuns: (): Promise<GenerationRun[]> => ipcRenderer.invoke('generation:list-runs'),
-  wbGenerationInfo: (): Promise<{ workspace: string; assets: number; runs: number }> =>
+  wbGenerationInfo: (): Promise<GenerationWorkspaceInfo> =>
     ipcRenderer.invoke('generation:info'),
   wbImportGenerationAsset: (input: {
     kind: GenerationAssetKind

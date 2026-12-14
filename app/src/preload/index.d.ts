@@ -18,6 +18,7 @@ import type {
   GenerationAsset,
   GenerationAssetKind,
   GenerationRun,
+  GenerationWorkspaceInfo,
   GenerationRunInput,
   PublishChannelInfo,
   PublishPackage,
@@ -94,7 +95,7 @@ export interface LeeDeskAPI {
   wbCheckCommentRpa: (input: CommentRpaCheckInput) => Promise<CommentRpaCheckResult>
   wbListGenerationAssets: () => Promise<GenerationAsset[]>
   wbListGenerationRuns: () => Promise<GenerationRun[]>
-  wbGenerationInfo: () => Promise<{ workspace: string; assets: number; runs: number }>
+  wbGenerationInfo: () => Promise<GenerationWorkspaceInfo>
   wbImportGenerationAsset: (input: {
     kind: GenerationAssetKind
     name?: string

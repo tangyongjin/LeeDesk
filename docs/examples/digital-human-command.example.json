@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "name": "本地数字人模型",
+  "command": "/absolute/path/to/model-runner",
+  "args": [
+    "/absolute/path/to/model/inference.py",
+    "--image", "{assetPath}",
+    "--audio", "{audioPath}",
+    "--prompt", "{prompt}",
+    "--output", "{rawOutputPath}"
+  ],
+  "timeoutMs": 900000
+}

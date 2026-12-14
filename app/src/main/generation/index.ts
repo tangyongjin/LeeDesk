@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type {
+  DigitalHumanProviderInfo,
   GenerationAsset,
   GenerationAssetKind,
   GenerationMode,
@@ -16,6 +17,14 @@ const MEDIA_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.mp4', '.mov', '.mkv', '.webm',
   '.m4v', '.avi', '.mp3', '.wav', '.m4a', '.flac', '.aac', '.ogg', '.opus'
 ])
+
+interface DigitalHumanCommandConfig {
+  enabled: boolean
+  name: string
+  command: string
+  args: string[]
+  timeoutMs: number
+}
 
 interface GenerationStore {
   assets: GenerationAsset[]
@@ -38,6 +47,88 @@ function getRegistryFile(): string {
 
 function getAssetsDir(): string {
   return path.join(getWorkspace(), 'generation', 'assets')
+}
+
+function getDigitalHumanConfigFile(): string {
+  return path.join(getWorkspace(), 'config', 'digital-human.json')
+}
+
+function invalidDigitalHuman(name: string, message: string): DigitalHumanProviderInfo {
+  return {
+    status: 'invalid',
+    name: name || '外部数字人模型',
+    configFile: getDigitalHumanConfigFile(),
+    message
+  }
+}
+
+function getDigitalHumanProviderInfo(): DigitalHumanProviderInfo {
+  const configFile = getDigitalHumanConfigFile()
+  if (!fs.existsSync(configFile)) {
+    return {
+      status: 'unconfigured',
+      name: '未接入外部模型',
+      configFile,
+      message: '外部模型未配置时使用本地静态形象兜底。'
+    }
+  }
+
+  let raw: Record<string, unknown>
+  try {
+    raw = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, unknown>
+  } catch (error) {
+    return invalidDigitalHuman('外部数字人模型', `配置不是有效 JSON：${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '外部数字人模型'
+  if (raw.enabled !== true) {
+    return {
+      status: 'unconfigured',
+      name,
+      configFile,
+      message: '配置存在但 enabled 不是 true。'
+    }
+  }
+
+  const command = typeof raw.command === 'string' ? raw.command.trim() : ''
+  const args = Array.isArray(raw.args) ? raw.args.map((item) => String(item)) : []
+  const timeoutRaw = Number(raw.timeoutMs)
+  const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? Math.floor(timeoutRaw) : 0
+  if (!command) return invalidDigitalHuman(name, '缺少 command')
+  if (args.length === 0) return invalidDigitalHuman(name, '缺少 args')
+  for (const placeholder of ['{assetPath}', '{rawOutputPath}']) {
+    if (!args.some((arg) => arg.includes(placeholder))) {
+      return invalidDigitalHuman(name, `args 缺少 ${placeholder} 占位符`)
+    }
+  }
+  if ((command.includes('/') || command.includes('\\')) && !fs.existsSync(command)) {
+    return invalidDigitalHuman(name, `命令文件不存在：${command}`)
+  }
+
+  return {
+    status: 'ready',
+    name,
+    configFile,
+    command,
+    message: '已接入外部模型命令；生成后会统一加 AI 标识。'
+  }
+}
+
+function getReadyDigitalHumanConfig(): DigitalHumanCommandConfig | null {
+  const info = getDigitalHumanProviderInfo()
+  if (info.status === 'unconfigured') return null
+  if (info.status === 'invalid' || !info.command) {
+    throw new Error(`外部数字人模型配置无效：${info.message ?? '未知错误'}`)
+  }
+  const raw = JSON.parse(fs.readFileSync(info.configFile, 'utf8')) as Record<string, unknown>
+  const timeoutRaw = Number(raw.timeoutMs)
+  return {
+    enabled: true,
+    name: info.name,
+    command: info.command,
+    args: Array.isArray(raw.args) ? raw.args.map((item) => String(item)) : [],
+    timeoutMs: Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? Math.floor(timeoutRaw) : 0
+  }
 }
 
 function clone<T>(value: T): T {
@@ -103,7 +194,8 @@ export function getGenerationWorkspaceInfo(): GenerationWorkspaceInfo {
     registryFile: getRegistryFile(),
     assetsDir: getAssetsDir(),
     assets: current.assets.length,
-    runs: current.runs.length
+    runs: current.runs.length,
+    digitalHuman: getDigitalHumanProviderInfo()
   }
 }
 
@@ -188,11 +280,7 @@ function pushImageInput(args: string[], filePath: string): void {
   args.push('-i', filePath)
 }
 
-function buildFfmpegArgs(input: GenerationRunInput, asset: GenerationAsset): string[] {
-  const outDir = path.join(input.taskDir, 'generation')
-  fs.mkdirSync(outDir, { recursive: true })
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const outputPath = path.join(outDir, `${input.mode}-${stamp}.mp4`)
+function buildFfmpegArgs(input: GenerationRunInput, asset: GenerationAsset, outputPath: string): string[] {
   const args = ['-y']
 
   if (input.mode === 'digital_human') {
@@ -216,24 +304,68 @@ function buildFfmpegArgs(input: GenerationRunInput, asset: GenerationAsset): str
   return args
 }
 
-function runFfmpeg(args: string[]): Promise<void> {
+function runCommand(command: string, args: string[], timeoutMs = 0): Promise<void> {
   return new Promise((resolve, reject) => {
-    const ffmpeg = process.env['FFMPEG_BIN'] ?? 'ffmpeg'
-    const child = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (data: Buffer) => { stdout += data.toString() })
-    child.stderr.on('data', (data: Buffer) => { stderr += data.toString() })
-    child.on('error', (error) => reject(error))
-    child.on('close', (code) => {
+    const timer = timeoutMs > 0
+      ? setTimeout(() => child.kill('SIGTERM'), timeoutMs)
+      : null
+    child.stdout?.on('data', (data: Buffer) => { stdout += data.toString() })
+    child.stderr?.on('data', (data: Buffer) => { stderr += data.toString() })
+    child.on('error', (error) => {
+      if (timer) clearTimeout(timer)
+      reject(error)
+    })
+    child.on('close', (code, signal) => {
+      if (timer) clearTimeout(timer)
       if (code === 0) {
         resolve()
         return
       }
-      const reason = stderr.trim() || stdout.trim() || `ffmpeg 退出码 ${code ?? 'unknown'}`
+      const reason = signal
+        ? `外部模型被终止：${signal}`
+        : stderr.trim() || stdout.trim() || `外部模型退出码 ${code ?? 'unknown'}`
       reject(new Error(reason.slice(-1200)))
     })
   })
+}
+
+function runFfmpeg(args: string[]): Promise<void> {
+  return runCommand(process.env['FFMPEG_BIN'] ?? 'ffmpeg', args)
+}
+
+function prepareOutputPaths(input: GenerationRunInput, mode: GenerationMode): { outDir: string; outputPath: string; rawOutputPath: string } {
+  const outDir = path.join(input.taskDir, 'generation')
+  fs.mkdirSync(outDir, { recursive: true })
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const outputPath = path.join(outDir, `${mode}-${stamp}.mp4`)
+  return {
+    outDir,
+    outputPath,
+    rawOutputPath: path.join(outDir, `${mode}-external-${stamp}.mp4`)
+  }
+}
+
+function fillDigitalHumanArgs(input: GenerationRunInput, asset: GenerationAsset, config: DigitalHumanCommandConfig, rawOutputPath: string): string[] {
+  return config.args.map((arg) => arg
+    .replaceAll('{assetPath}', asset.path)
+    .replaceAll('{sourcePath}', input.sourcePath)
+    .replaceAll('{audioPath}', input.audioPath ?? input.sourcePath)
+    .replaceAll('{rawOutputPath}', rawOutputPath)
+    .replaceAll('{prompt}', input.textPrompt ?? ''))
+}
+
+function buildExternalPostprocessArgs(rawOutputPath: string, outputPath: string): string[] {
+  return [
+    '-y',
+    '-i', rawOutputPath,
+    '-filter_complex', `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,${drawAiLabel()}[v]`,
+    '-map', '[v]', '-map', '0:a?',
+    '-c:v', 'libx264', '-c:a', 'aac', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+    outputPath
+  ]
 }
 
 export async function createGenerationRun(input: GenerationRunInput): Promise<GenerationRun> {
@@ -244,12 +376,26 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
   }
   const asset = assetById(input.assetIds[0], requiredKind)
 
-  const args = buildFfmpegArgs(input, asset)
-  const outputPath = args[args.length - 1]
+  const paths = prepareOutputPaths(input, input.mode)
+  const outputPath = paths.outputPath
+  let externalConfig: DigitalHumanCommandConfig | null = null
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   try {
-    await runFfmpeg(args)
+    externalConfig = input.mode === 'digital_human'
+      ? getReadyDigitalHumanConfig()
+      : null
+    if (externalConfig) {
+      const providerArgs = fillDigitalHumanArgs(input, asset, externalConfig, paths.rawOutputPath)
+      await runCommand(externalConfig.command, providerArgs, externalConfig.timeoutMs)
+      if (!fs.existsSync(paths.rawOutputPath) || fs.statSync(paths.rawOutputPath).size === 0) {
+        throw new Error(`外部数字人模型没有生成视频：${paths.rawOutputPath}`)
+      }
+      await runFfmpeg(buildExternalPostprocessArgs(paths.rawOutputPath, outputPath))
+      fs.rmSync(paths.rawOutputPath, { force: true })
+    } else {
+      await runFfmpeg(buildFfmpegArgs(input, asset, outputPath))
+    }
     const run: GenerationRun = {
       id: runId,
       taskId: input.taskId,
@@ -259,7 +405,9 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
       sourcePath: input.sourcePath,
       assetIds: [asset.id],
       status: 'succeeded',
-      message: `已生成，来源：${asset.originalSource}；授权：${asset.license}`,
+      message: externalConfig
+        ? `已使用 ${externalConfig.name} 生成；来源：${asset.originalSource}；授权：${asset.license}`
+        : `已生成，来源：${asset.originalSource}；授权：${asset.license}`,
       createdAt: startedAt
     }
     load().runs.unshift(run)
