@@ -56,3 +56,4 @@ npm run build
 - 需求文档放 `docs/requirements/`，命名 `编号-短标题.md`。
 - 交接文档统一维护在 `docs/handover/HANDOVER.md`。
 - 前端通过 IPC 调用主进程，不直接访问数据文件。
+
