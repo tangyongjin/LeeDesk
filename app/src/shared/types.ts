@@ -265,10 +265,13 @@ export interface GenerationRun {
 
 export type DigitalHumanProviderStatus = 'unconfigured' | 'ready' | 'invalid'
 
+export type DigitalHumanProviderKind = 'command' | 'd_id'
+
 export interface DigitalHumanProviderInfo {
   status: DigitalHumanProviderStatus
   name: string
   configFile: string
+  provider?: DigitalHumanProviderKind
   command?: string
   message?: string
 }

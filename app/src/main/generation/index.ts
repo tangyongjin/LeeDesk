@@ -4,6 +4,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type {
   DigitalHumanProviderInfo,
+  DigitalHumanProviderKind,
   GenerationAsset,
   GenerationAssetKind,
   GenerationMode,
@@ -25,6 +26,21 @@ interface DigitalHumanCommandConfig {
   args: string[]
   timeoutMs: number
 }
+
+interface DigitalHumanDIdConfig {
+  enabled: boolean
+  name: string
+  apiBase: string
+  authorization: string
+  voiceProvider: 'microsoft'
+  voiceId: string
+  timeoutMs: number
+  pollIntervalMs: number
+}
+
+type ReadyDigitalHumanConfig =
+  | ({ provider: 'command' } & DigitalHumanCommandConfig)
+  | ({ provider: 'd_id' } & DigitalHumanDIdConfig)
 
 interface GenerationStore {
   assets: GenerationAsset[]
@@ -81,12 +97,35 @@ function getDigitalHumanProviderInfo(): DigitalHumanProviderInfo {
   }
 
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '外部数字人模型'
+  const providerRaw = typeof raw.provider === 'string' && raw.provider.trim() ? raw.provider.trim() : 'command'
+  if (providerRaw !== 'command' && providerRaw !== 'd_id') {
+    return invalidDigitalHuman(name, `provider 不支持：${providerRaw}`)
+  }
+  const provider = providerRaw as DigitalHumanProviderKind
   if (raw.enabled !== true) {
     return {
       status: 'unconfigured',
       name,
+      provider,
       configFile,
       message: '配置存在但 enabled 不是 true。'
+    }
+  }
+
+  if (provider === 'd_id') {
+    const apiKey = process.env['D_ID_API_KEY'] || (typeof raw.apiKey === 'string' ? raw.apiKey : '')
+    if (!apiKey.trim()) {
+      return invalidDigitalHuman(name, '缺少 D-ID API key（可用 D_ID_API_KEY 环境变量或配置中的 apiKey，不要提交凭据）')
+    }
+    const voiceId = typeof raw.voiceId === 'string' ? raw.voiceId.trim() : ''
+    return {
+      status: 'ready',
+      name,
+      provider,
+      configFile,
+      message: voiceId
+        ? `已接入 D-ID 云端数字人，语音 ${voiceId}。`
+        : '已接入 D-ID 云端数字人，使用默认语音。'
     }
   }
 
@@ -108,27 +147,195 @@ function getDigitalHumanProviderInfo(): DigitalHumanProviderInfo {
   return {
     status: 'ready',
     name,
+    provider,
     configFile,
     command,
     message: '已接入外部模型命令；生成后会统一加 AI 标识。'
   }
 }
 
-function getReadyDigitalHumanConfig(): DigitalHumanCommandConfig | null {
+function getReadyDigitalHumanConfig(): ReadyDigitalHumanConfig | null {
   const info = getDigitalHumanProviderInfo()
   if (info.status === 'unconfigured') return null
-  if (info.status === 'invalid' || !info.command) {
+  if (info.status === 'invalid') {
     throw new Error(`外部数字人模型配置无效：${info.message ?? '未知错误'}`)
   }
   const raw = JSON.parse(fs.readFileSync(info.configFile, 'utf8')) as Record<string, unknown>
   const timeoutRaw = Number(raw.timeoutMs)
+  if (info.provider === 'd_id') {
+    const apiKey = process.env['D_ID_API_KEY'] || (typeof raw.apiKey === 'string' ? raw.apiKey : '')
+    return {
+      provider: 'd_id',
+      enabled: true,
+      name: info.name,
+      apiBase: typeof raw.apiBase === 'string' && raw.apiBase.trim()
+        ? raw.apiBase.trim().replace(/\/$/, '')
+        : 'https://api.d-id.com',
+      authorization: buildDIdAuthorization(apiKey),
+      voiceProvider: 'microsoft',
+      voiceId: typeof raw.voiceId === 'string' ? raw.voiceId.trim() : '',
+      timeoutMs: Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? Math.floor(timeoutRaw) : 900000,
+      pollIntervalMs: Math.max(0, Number(raw.pollIntervalMs) || 3000)
+    }
+  }
+  if (!info.command) {
+    throw new Error('外部数字人模型配置无效：缺少 command')
+  }
   return {
+    provider: 'command',
     enabled: true,
     name: info.name,
     command: info.command,
     args: Array.isArray(raw.args) ? raw.args.map((item) => String(item)) : [],
     timeoutMs: Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? Math.floor(timeoutRaw) : 0
   }
+}
+
+function buildDIdAuthorization(apiKey: string): string {
+  const value = apiKey.trim()
+  if (value.toLowerCase().startsWith('basic ')) return value
+  if (value.includes(':')) {
+    return `Basic ${Buffer.from(value).toString('base64')}`
+  }
+  return `Bearer ${value}`
+}
+
+async function readDIdError(response: Response): Promise<string> {
+  const text = await response.text()
+  try {
+    const parsed = JSON.parse(text) as { kind?: unknown; description?: unknown }
+    const kind = typeof parsed.kind === 'string' ? parsed.kind : ''
+    const description = typeof parsed.description === 'string' ? parsed.description : ''
+    if (kind || description) return `${kind} ${description}`.trim()
+  } catch {
+    // Keep the raw body out of normal logs if it is not structured JSON.
+  }
+  return text.slice(-400)
+}
+
+async function assertDIdResponse(response: Response): Promise<Record<string, unknown>> {
+  if (!response.ok) {
+    throw new Error(`D-ID API ${response.status}：${await readDIdError(response)}`)
+  }
+  return await response.json() as Record<string, unknown>
+}
+
+function dIdMimeType(filePath: string, kind: 'image' | 'audio'): string {
+  const ext = path.extname(filePath).toLowerCase()
+  if (kind === 'image') {
+    if (ext === '.png') return 'image/png'
+    if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
+  }
+  if (ext === '.mp4') return 'video/mp4'
+  if (ext === '.mov') return 'video/quicktime'
+  if (ext === '.mp3') return 'audio/mpeg'
+  if (ext === '.wav') return 'audio/wav'
+  if (ext === '.m4a') return 'audio/mp4'
+  return kind === 'image' ? 'application/octet-stream' : 'application/octet-stream'
+}
+
+async function uploadDIdFile(
+  config: DigitalHumanDIdConfig,
+  kind: 'image' | 'audio',
+  filePath: string
+): Promise<string> {
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).size === 0) {
+    throw new Error(`D-ID 上传文件不存在：${filePath}`)
+  }
+  const endpoint = kind === 'image' ? 'images' : 'audios'
+  const field = kind === 'image' ? 'image' : 'audio'
+  const form = new FormData()
+  const buffer = new Uint8Array(await fs.promises.readFile(filePath))
+  form.append(field, new Blob([buffer], { type: dIdMimeType(filePath, kind) }), path.basename(filePath))
+  const response = await fetch(`${config.apiBase}/${endpoint}`, {
+    method: 'POST',
+    headers: { Authorization: config.authorization },
+    body: form
+  })
+  const result = await assertDIdResponse(response)
+  const url = typeof result['url'] === 'string' ? result['url'] : ''
+  if (!url) throw new Error('D-ID 文件上传成功但响应缺少 URL')
+  return url
+}
+
+async function pollDIdTalk(config: DigitalHumanDIdConfig, talkId: string): Promise<string> {
+  const deadline = config.timeoutMs > 0 ? Date.now() + config.timeoutMs : Number.MAX_SAFE_INTEGER
+  let lastStatus = 'unknown'
+  while (Date.now() < deadline) {
+    const response = await fetch(`${config.apiBase}/talks/${encodeURIComponent(talkId)}`, {
+      headers: { Authorization: config.authorization }
+    })
+    const result = await assertDIdResponse(response)
+    lastStatus = typeof result['status'] === 'string' ? result['status'] : 'unknown'
+    if (lastStatus === 'done') {
+      const resultUrl = typeof result['result_url'] === 'string' ? result['result_url'] : ''
+      if (!resultUrl.startsWith('https://')) {
+        throw new Error('D-ID 生成完成但 result_url 不是可下载的 HTTPS 地址')
+      }
+      return resultUrl
+    }
+    if (lastStatus === 'error' || lastStatus === 'rejected') {
+      throw new Error(`D-ID 数字人生成失败：${lastStatus}`)
+    }
+    if (config.pollIntervalMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, config.pollIntervalMs))
+    }
+  }
+  throw new Error(`D-ID 数字人生成超时，最后状态：${lastStatus}`)
+}
+
+async function downloadDIdResult(resultUrl: string, outputPath: string): Promise<void> {
+  const response = await fetch(resultUrl)
+  if (!response.ok) {
+    throw new Error(`D-ID 结果视频下载失败：HTTP ${response.status}`)
+  }
+  const data = new Uint8Array(await response.arrayBuffer())
+  if (data.byteLength === 0) throw new Error('D-ID 结果视频为空')
+  await fs.promises.writeFile(outputPath, data)
+}
+
+async function runDIdDigitalHuman(
+  input: GenerationRunInput,
+  asset: GenerationAsset,
+  config: DigitalHumanDIdConfig,
+  rawOutputPath: string
+): Promise<void> {
+  const imageUrl = await uploadDIdFile(config, 'image', asset.path)
+  let script: Record<string, unknown>
+  if (input.audioPath) {
+    assertUsableMedia(input.audioPath, '数字人音频')
+    const audioUrl = await uploadDIdFile(config, 'audio', input.audioPath)
+    script = { type: 'audio', audio_url: audioUrl }
+  } else if (input.textPrompt && input.textPrompt.trim()) {
+    script = { type: 'text', input: input.textPrompt.trim() }
+    if (config.voiceId) {
+      script.provider = {
+        type: config.voiceProvider,
+        voice_id: config.voiceId,
+        language: 'zh-CN'
+      }
+    }
+  } else {
+    throw new Error('D-ID 数字人生成需要数字人音频或播报文本')
+  }
+  const response = await fetch(`${config.apiBase}/talks`, {
+    method: 'POST',
+    headers: {
+      Authorization: config.authorization,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      source_url: imageUrl,
+      script,
+      name: input.taskName || 'LeeDesk Digital Human',
+      config: { result_format: 'mp4', stitch: true }
+    })
+  })
+  const created = await assertDIdResponse(response)
+  const talkId = typeof created['id'] === 'string' ? created['id'] : ''
+  if (!talkId) throw new Error('D-ID 任务创建成功但响应缺少 id')
+  const resultUrl = await pollDIdTalk(config, talkId)
+  await downloadDIdResult(resultUrl, rawOutputPath)
 }
 
 function clone<T>(value: T): T {
@@ -378,7 +585,7 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
 
   const paths = prepareOutputPaths(input, input.mode)
   const outputPath = paths.outputPath
-  let externalConfig: DigitalHumanCommandConfig | null = null
+  let externalConfig: ReadyDigitalHumanConfig | null = null
   const runId = randomUUID()
   const startedAt = new Date().toISOString()
   try {
@@ -386,8 +593,12 @@ export async function createGenerationRun(input: GenerationRunInput): Promise<Ge
       ? getReadyDigitalHumanConfig()
       : null
     if (externalConfig) {
-      const providerArgs = fillDigitalHumanArgs(input, asset, externalConfig, paths.rawOutputPath)
-      await runCommand(externalConfig.command, providerArgs, externalConfig.timeoutMs)
+      if (externalConfig.provider === 'd_id') {
+        await runDIdDigitalHuman(input, asset, externalConfig, paths.rawOutputPath)
+      } else {
+        const providerArgs = fillDigitalHumanArgs(input, asset, externalConfig, paths.rawOutputPath)
+        await runCommand(externalConfig.command, providerArgs, externalConfig.timeoutMs)
+      }
       if (!fs.existsSync(paths.rawOutputPath) || fs.statSync(paths.rawOutputPath).size === 0) {
         throw new Error(`外部数字人模型没有生成视频：${paths.rawOutputPath}`)
       }

@@ -168,6 +168,8 @@
 - [ ] 准备一个已安装 / 已部署的外部数字人模型可执行命令。
 - [ ] 复制 `docs/examples/digital-human-command.example.json` 到 `workbench/config/digital-human.json`。
 - [ ] 把 `command` / `args` 改成该模型的真实调用方式；不要把 API key 写入文件。
+- [ ] 如选择云端 D-ID，复制 `docs/examples/digital-human-did.example.json` 到 `workbench/config/digital-human.json`，通过 `D_ID_API_KEY` 或本地 `apiKey` 字段提供凭据。
+- [ ] 发起一次 D-ID 数字人生成，确认上传、创建、轮询、下载链路成功。
 - [ ] 打开任务「生成增强」，确认外部数字人模型显示「已接入」。
 - [ ] 发起数字人生成，确认外部模型先产出原始视频，再由应用统一转 1080×1920。
 - [ ] 播放产物，确认强制叠加「AI 生成」标识。

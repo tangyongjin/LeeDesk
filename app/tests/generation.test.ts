@@ -51,6 +51,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.resetModules()
+  vi.unstubAllGlobals()
+  delete process.env.D_ID_API_KEY
   delete process.env.WB_ROOT
   delete process.env.FFMPEG_BIN
   fs.rmSync(root, { recursive: true, force: true })
@@ -203,6 +205,82 @@ test('外部数字人模型配置无效时直接失败且显示状态', async ()
     assetIds: [asset.id]
   })).rejects.toThrow('外部数字人模型配置无效')
   expect(listGenerationRuns()[0].status).toBe('failed')
+})
+
+test('D-ID 云端数字人通过上传 / 创建 / 轮询 / 下载生成', async () => {
+  const asset = await importAsset('digital_human')
+  const audio = mediaFile('voice.wav')
+  const taskDir = path.join(root, 'task')
+  fs.mkdirSync(taskDir)
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'digital-human.json'), JSON.stringify({
+    enabled: true,
+    provider: 'd_id',
+    name: 'D-ID Human',
+    apiKey: 'test-user:test-password',
+    voiceId: 'zh-CN-XiaoxiaoNeural',
+    pollIntervalMs: 0,
+    timeoutMs: 1000
+  }))
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof URL ? input.toString() : String(input)
+    const method = init?.method ?? 'GET'
+    if (url === 'https://api.d-id.com/images' && method === 'POST') {
+      return new Response(JSON.stringify({ url: 'https://did.example/image.png' }), { status: 201 })
+    }
+    if (url === 'https://api.d-id.com/audios' && method === 'POST') {
+      return new Response(JSON.stringify({ url: 'https://did.example/audio.wav' }), { status: 201 })
+    }
+    if (url === 'https://api.d-id.com/talks' && method === 'POST') {
+      return new Response(JSON.stringify({ id: 'talk-1', status: 'created' }), { status: 201 })
+    }
+    if (url === 'https://api.d-id.com/talks/talk-1') {
+      return new Response(JSON.stringify({ status: 'done', result_url: 'https://did.example/result.mp4' }))
+    }
+    if (url === 'https://did.example/result.mp4') {
+      return new Response('d-id video')
+    }
+    throw new Error(`unexpected fetch: ${method} ${url}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  spawnMock.mockImplementation(() => fakeChild(0))
+  const { createGenerationRun, getGenerationWorkspaceInfo, listGenerationRuns } = await import('../src/main/generation')
+  expect(getGenerationWorkspaceInfo().digitalHuman.provider).toBe('d_id')
+  expect(getGenerationWorkspaceInfo().digitalHuman.status).toBe('ready')
+
+  const run = await createGenerationRun({
+    taskId: 'task-1',
+    taskName: 'demo',
+    taskDir,
+    sourcePath: audio,
+    audioPath: audio,
+    mode: 'digital_human',
+    assetIds: [asset.id]
+  })
+
+  expect(fetchMock).toHaveBeenCalledTimes(5)
+  expect(run.outputPath).toContain('digital_human-')
+  expect(run.message).toContain('D-ID Human')
+  const auth = (fetchMock.mock.calls[2][1] as RequestInit).headers as Record<string, string>
+  expect(auth.Authorization).toBe('Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ=')
+  expect(listGenerationRuns()[0].status).toBe('succeeded')
+})
+
+test('D-ID 缺少凭据时不触发云端请求并显示配置错误', async () => {
+  delete process.env.D_ID_API_KEY
+  fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(workspace, 'config', 'digital-human.json'), JSON.stringify({
+    enabled: true,
+    provider: 'd_id',
+    name: 'D-ID Human'
+  }))
+  const fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+  const { getGenerationWorkspaceInfo } = await import('../src/main/generation')
+  const provider = getGenerationWorkspaceInfo().digitalHuman
+  expect(provider.status).toBe('invalid')
+  expect(provider.message).toContain('缺少 D-ID API key')
+  expect(fetchMock).not.toHaveBeenCalled()
 })
 
 test('B-roll 匹配与合成保留源音频并带标识', async () => {

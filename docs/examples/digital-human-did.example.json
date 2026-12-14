@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "provider": "d_id",
+  "name": "D-ID 云端数字人",
+  "voiceId": "zh-CN-XiaoxiaoNeural",
+  "timeoutMs": 900000,
+  "pollIntervalMs": 3000
+}
