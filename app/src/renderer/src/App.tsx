@@ -121,6 +121,18 @@ function App(): JSX.Element {
   }, [selectedId, loadDetail])
 
   useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'w') {
+        event.preventDefault()
+        setView('workbench')
+      }
+    }
+
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
+
+  useEffect(() => {
     if (view !== 'topics' || !detail) return
 
     const handlePaste = (event: ClipboardEvent): void => {

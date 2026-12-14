@@ -1241,7 +1241,7 @@ export default function Workbench(): JSX.Element {
       <header className="wb-header">
         <div>
           <h1>视频 / 播客自动化工作台</h1>
-          <p>桌面主入口 · 素材接入、任务进度、产物确认与发布准备</p>
+          <p>桌面主入口 · 素材接入、任务进度、产物确认与发布准备 · ⌘/Ctrl+Shift+W 快速回到这里</p>
         </div>
         {view === 'tasks' && (
           <div className="wb-toolbar">
