@@ -148,8 +148,21 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => {
-  void closeRpaLoginSessions()
-  stopInboxWatcher()
+let quitCleanupStarted = false
+
+app.on('before-quit', (event) => {
+  if (quitCleanupStarted) return
+  event.preventDefault()
+  quitCleanupStarted = true
   quitting = true
+  stopInboxWatcher()
+
+  void Promise.race([
+    closeRpaLoginSessions().catch(() => undefined),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, 5_000)
+    })
+  ]).finally(() => {
+    app.quit()
+  })
 })
