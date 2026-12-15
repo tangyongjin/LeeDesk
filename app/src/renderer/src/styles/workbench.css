@@ -34,6 +34,14 @@
 .wb-readiness-list li > div { display: grid; gap: 3px; min-width: 0; }
 .wb-readiness-list small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }
 
+.wb-package-copy-preview { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--wb-border); border-radius: 10px; background: var(--wb-panel); }
+.wb-package-copy-preview h4 { margin: 0; }
+.wb-package-copy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.wb-package-copy { display: grid; gap: 6px; align-content: start; padding: 10px; border: 1px solid var(--wb-border); border-radius: 9px; }
+.wb-package-copy .wb-section-head { margin: 0; }
+.wb-package-copy-title { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.wb-package-copy-body { margin: 0; font-size: 12px; color: var(--wb-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-package-copy small { color: var(--wb-muted); overflow-wrap: anywhere; }
 .wb-package-generation { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--wb-border); border-radius: 10px; background: var(--wb-panel); }
 .wb-package-generation h4 { margin: 0; }
 .wb-package-generation-list { display: grid; gap: 8px; }

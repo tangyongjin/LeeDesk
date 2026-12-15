@@ -140,6 +140,51 @@ function ClipRow(props: {
   )
 }
 
+function formatCopyForClipboard(doc: WbCopy[WbPlatform]): string {
+  return [
+    doc.title,
+    doc.body,
+    doc.tags ? `话题标签：${doc.tags}` : '',
+    doc.cover ? `封面文字：${doc.cover}` : ''
+  ].filter(Boolean).join('\n\n')
+}
+
+function PublishCopyBlock(props: {
+  label: string
+  doc: WbCopy[WbPlatform]
+}): JSX.Element {
+  const { label, doc } = props
+  const [copied, setCopied] = useState(false)
+
+  const copy = async (): Promise<void> => {
+    await navigator.clipboard.writeText(formatCopyForClipboard(doc))
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1800)
+  }
+
+  return (
+    <div className="wb-package-copy">
+      <div className="wb-section-head">
+        <h4>{label}</h4>
+        <button
+          type="button"
+          disabled={!formatCopyForClipboard(doc)}
+          onClick={() => void copy()}
+        >
+          {copied ? '已复制' : '复制'}
+        </button>
+      </div>
+      {doc.title && <strong className="wb-package-copy-title">{doc.title}</strong>}
+      {doc.body && <p className="wb-package-copy-body">{doc.body}</p>}
+      {doc.tags && <small>话题：{doc.tags}</small>}
+      {doc.cover && <small>封面：{doc.cover}</small>}
+      {!doc.title && !doc.body && !doc.tags && !doc.cover && (
+        <small>暂无文案</small>
+      )}
+    </div>
+  )
+}
+
 function CopyBlock(props: {
   label: string
   doc: { title: string; body: string; tags: string; cover: string }
@@ -801,6 +846,19 @@ function PublishPackageCard(props: {
         <code>{pkg.mediaPath}</code>
         <span>{pkg.mediaType === 'master' ? '播客正片' : '源素材'}</span>
       </div>
+
+      <section className="wb-package-copy-preview">
+        <h4>四平台文案</h4>
+        <div className="wb-package-copy-grid">
+          {platformMeta.map(({ key, label }) => (
+            <PublishCopyBlock
+              key={key}
+              label={label}
+              doc={pkg.copy[key]}
+            />
+          ))}
+        </div>
+      </section>
 
       <section className="wb-package-generation">
         <h4>自动数字人切片</h4>
