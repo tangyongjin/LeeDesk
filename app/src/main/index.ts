@@ -35,6 +35,21 @@ protocol.registerSchemesAsPrivileged([
   }
 ])
 
+// LeeDesk 的 JSON 工作区和平台专属 RPA profile 不允许多实例并发访问；
+// 未拿到锁的进程直接退出，由第一实例负责唤起既有窗口。
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+if (!hasSingleInstanceLock) {
+  app.quit()
+}
+
+function showPrimaryWindow(): void {
+  const primary = BrowserWindow.getAllWindows()[0]
+  if (!primary) return
+  if (primary.isMinimized()) primary.restore()
+  primary.show()
+  primary.focus()
+}
+
 function registerAssetProtocol(): void {
   protocol.handle('asset', async (request) => {
     const url = new URL(request.url)
@@ -92,37 +107,42 @@ function createWindow(): BrowserWindow {
   return win
 }
 
-app.whenReady().then(() => {
-  registerAssetProtocol()
-  registerPublishAdapter('douyin', createDouyinRpaAdapter())
-  registerPublishAdapter('xiaohongshu', createXiaohongshuRpaAdapter())
-  registerPublishAdapter('shipinhao', createShipinhaoRpaAdapter())
-  registerPublishAdapter('fuwuhao', createWeChatServiceAdapter())
-  registerCommentSender('douyin', createBrowserCommentSender('douyin'))
-  registerCommentSender('xiaohongshu', createBrowserCommentSender('xiaohongshu'))
-  registerCommentSender('shipinhao', createBrowserCommentSender('shipinhao'))
-  registerCommentSender('fuwuhao', createWeChatCommentSender())
-  registerIpc()
-  const win = createWindow()
-  const trayIcon = nativeImage.createFromDataURL(
-    'data:image/svg+xml;base64,' + Buffer.from(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect width="18" height="18" rx="5" fill="#4f46e5"/><text x="9" y="13" text-anchor="middle" font-size="11" fill="#fff">L</text></svg>'
-    ).toString('base64')
-  )
-  tray = new Tray(trayIcon)
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开 LeeDesk', click: () => win?.show() },
-    { label: '退出', click: () => app.quit() }
-  ]))
-  tray.on('click', () => win?.show())
-  setTasksChangedHandler(updateTrayBadge)
-  startInboxWatcher()
-  updateTrayBadge()
-  app.setLoginItemSettings({ openAtLogin: getSettings().openAtLogin })
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+if (hasSingleInstanceLock) {
+  app.on('second-instance', showPrimaryWindow)
+
+  app.whenReady().then(() => {
+    registerAssetProtocol()
+    registerPublishAdapter('douyin', createDouyinRpaAdapter())
+    registerPublishAdapter('xiaohongshu', createXiaohongshuRpaAdapter())
+    registerPublishAdapter('shipinhao', createShipinhaoRpaAdapter())
+    registerPublishAdapter('fuwuhao', createWeChatServiceAdapter())
+    registerCommentSender('douyin', createBrowserCommentSender('douyin'))
+    registerCommentSender('xiaohongshu', createBrowserCommentSender('xiaohongshu'))
+    registerCommentSender('shipinhao', createBrowserCommentSender('shipinhao'))
+    registerCommentSender('fuwuhao', createWeChatCommentSender())
+    registerIpc()
+    const win = createWindow()
+    const trayIcon = nativeImage.createFromDataURL(
+      'data:image/svg+xml;base64,' + Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect width="18" height="18" rx="5" fill="#4f46e5"/><text x="9" y="13" text-anchor="middle" font-size="11" fill="#fff">L</text></svg>'
+      ).toString('base64')
+    )
+    tray = new Tray(trayIcon)
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '打开 LeeDesk', click: () => win?.show() },
+      { label: '退出', click: () => app.quit() }
+    ]))
+    tray.on('click', () => win?.show())
+    setTasksChangedHandler(updateTrayBadge)
+    startInboxWatcher()
+    updateTrayBadge()
+    app.setLoginItemSettings({ openAtLogin: getSettings().openAtLogin })
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      else showPrimaryWindow()
+    })
   })
-})
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
