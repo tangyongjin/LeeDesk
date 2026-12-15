@@ -34,6 +34,13 @@
 .wb-readiness-list li > div { display: grid; gap: 3px; min-width: 0; }
 .wb-readiness-list small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }
 
+.wb-package-preview { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--wb-border); border-radius: 10px; background: var(--wb-panel); }
+.wb-package-preview .wb-section-head { margin: 0; }
+.wb-package-preview small { color: var(--wb-muted); }
+.wb-package-preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.wb-package-preview-item { margin: 0; display: grid; gap: 6px; }
+.wb-package-preview-video { width: 100%; aspect-ratio: 9 / 16; border-radius: 9px; background: #111318; }
+.wb-package-preview-item figcaption { font-size: 12px; color: var(--wb-muted); overflow-wrap: anywhere; }
 .wb-package-copy-preview { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--wb-border); border-radius: 10px; background: var(--wb-panel); }
 .wb-package-copy-preview h4 { margin: 0; }
 .wb-package-copy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }

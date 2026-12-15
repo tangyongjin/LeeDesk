@@ -748,6 +748,7 @@ function PublishPackageCard(props: {
   const { pkg, api, highlighted, onChanged } = props
   const [selected, setSelected] = useState<WbPlatform[]>([])
   const [publishing, setPublishing] = useState(false)
+  const [showClipPreviews, setShowClipPreviews] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [generationInfo, setGenerationInfo] = useState<GenerationWorkspaceInfo | null>(null)
   const [generationRuns, setGenerationRuns] = useState<GenerationRun[]>([])
@@ -846,6 +847,41 @@ function PublishPackageCard(props: {
         <code>{pkg.mediaPath}</code>
         <span>{pkg.mediaType === 'master' ? '播客正片' : '源素材'}</span>
       </div>
+
+      <section className="wb-package-preview">
+        <div className="wb-section-head">
+          <h4>切片预览</h4>
+          {pkg.clips.some((clip) => clip.file) && (
+            <button
+              type="button"
+              onClick={() => setShowClipPreviews((current) => !current)}
+            >
+              {showClipPreviews ? '收起预览' : '查看切片预览'}
+            </button>
+          )}
+        </div>
+        {!pkg.clips.some((clip) => clip.file) ? (
+          <small>暂未找到已渲染切片文件，请在任务页渲染或重新扫描发布包。</small>
+        ) : showClipPreviews ? (
+          <div className="wb-package-preview-grid">
+            {pkg.clips.filter((clip) => clip.file).map((clip) => (
+              <figure key={clip.index} className="wb-package-preview-item">
+                <video
+                  className="wb-package-preview-video"
+                  controls
+                  preload="metadata"
+                  src={clipUrl(clip.file ?? '')}
+                />
+                <figcaption>
+                  {clip.title} · {Math.round(clip.end - clip.start)}s
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <small>点击「查看切片预览」后加载本地视频。</small>
+        )}
+      </section>
 
       <section className="wb-package-copy-preview">
         <h4>四平台文案</h4>
