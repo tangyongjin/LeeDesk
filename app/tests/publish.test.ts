@@ -132,6 +132,12 @@ test('mock 通道成功与失败状态分别持久化', async () => {
     task: 'demo',
     status: 'confirmed',
     source: mediaPath,
+    copy: {
+      douyin: { title: '抖音标题', body: '抖音正文', tags: '', cover: '' },
+      xiaohongshu: { title: '小红书标题', body: '小红书正文', tags: '', cover: '' },
+      shipinhao: { title: '', body: '', tags: '', cover: '' },
+      fuwuhao: { title: '', body: '', tags: '', cover: '' }
+    },
     confirmedAt: '2026-12-14T00:00:00.000Z'
   }))
 
@@ -176,6 +182,77 @@ test('mock 通道成功与失败状态分别持久化', async () => {
   expect(persisted[0].platforms.xiaohongshu.status).toBe('failed')
 })
 
+test('缺失目标平台文案时发布闸门拦截且不调用适配器', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'video.mp4')
+  fs.writeFileSync(mediaPath, 'video')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-copy-guard',
+    task: 'copy-guard',
+    status: 'confirmed',
+    source: mediaPath,
+    copy: {
+      douyin: { title: '  ', body: '抖音正文', tags: '', cover: '' },
+      xiaohongshu: { title: '小红书标题', body: '', tags: '', cover: '' },
+      shipinhao: { title: '视频号标题', body: '视频号正文', tags: '', cover: '' },
+      fuwuhao: { title: '服务号标题', body: '服务号正文', tags: '', cover: '' }
+    },
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  publish.scanPublishPackages()
+  let calls = 0
+  publish.registerPublishAdapter('douyin', {
+    publish: async () => {
+      calls += 1
+      return { url: 'https://example.com/douyin' }
+    }
+  })
+
+  await expect(publish.publishPackage('task-copy-guard', ['douyin', 'xiaohongshu']))
+    .rejects.toThrow('文案未补全：抖音标题、小红书正文')
+  expect(calls).toBe(0)
+
+  const result = publish.listPublishPackages().find((item) => item.id === 'task-copy-guard')
+  expect(result?.status).toBe('pending')
+  expect(result?.platforms.douyin.status).toBe('pending')
+  expect(result?.platforms.xiaohongshu.status).toBe('pending')
+})
+
+test('完整目标平台文案通过闸门并调用适配器', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'video.mp4')
+  fs.writeFileSync(mediaPath, 'video')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-copy-ready',
+    task: 'copy-ready',
+    status: 'confirmed',
+    source: mediaPath,
+    copy: {
+      douyin: { title: '抖音标题', body: '抖音正文', tags: '#demo', cover: '' },
+      xiaohongshu: { title: '小红书标题', body: '小红书正文', tags: '', cover: '' },
+      shipinhao: { title: '', body: '', tags: '', cover: '' },
+      fuwuhao: { title: '', body: '', tags: '', cover: '' }
+    },
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  publish.scanPublishPackages()
+  let calls = 0
+  publish.registerPublishAdapter('douyin', {
+    publish: async () => {
+      calls += 1
+      return { url: 'https://example.com/douyin' }
+    }
+  })
+
+  const result = await publish.publishPackage('task-copy-ready', ['douyin'])
+  expect(calls).toBe(1)
+  expect(result.platforms.douyin.status).toBe('succeeded')
+})
+
 test('未注册适配器时安全失败且不调用外部动作', async () => {
   const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
   const mediaPath = path.join(taskDir, 'video.mp4')
@@ -185,6 +262,12 @@ test('未注册适配器时安全失败且不调用外部动作', async () => {
     task: 'safe-demo',
     status: 'confirmed',
     source: mediaPath,
+    copy: {
+      douyin: { title: '', body: '', tags: '', cover: '' },
+      xiaohongshu: { title: '', body: '', tags: '', cover: '' },
+      shipinhao: { title: '视频号标题', body: '视频号正文', tags: '', cover: '' },
+      fuwuhao: { title: '', body: '', tags: '', cover: '' }
+    },
     confirmedAt: '2026-12-14T00:00:00.000Z'
   }))
 
@@ -211,6 +294,12 @@ test('发布失败重试只调用失败平台且不重复成功平台', async ()
     task: 'retry-demo',
     status: 'confirmed',
     source: mediaPath,
+    copy: {
+      douyin: { title: '抖音标题', body: '抖音正文', tags: '', cover: '' },
+      xiaohongshu: { title: '小红书标题', body: '小红书正文', tags: '', cover: '' },
+      shipinhao: { title: '', body: '', tags: '', cover: '' },
+      fuwuhao: { title: '', body: '', tags: '', cover: '' }
+    },
     confirmedAt: '2026-12-14T00:00:00.000Z'
   }))
 

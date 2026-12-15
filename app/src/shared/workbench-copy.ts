@@ -7,12 +7,19 @@ export const wbPlatformLabels: Record<WbPlatform, string> = {
   fuwuhao: '服务号'
 }
 
-export function platformCopyIssues(copy: WbCopy): string[] {
-  return (Object.keys(wbPlatformLabels) as WbPlatform[]).flatMap((platform) => {
+export function selectedPlatformCopyIssues(
+  platforms: WbPlatform[],
+  copy: Partial<WbCopy>
+): string[] {
+  return platforms.flatMap((platform) => {
     const label = wbPlatformLabels[platform]
     const issues: string[] = []
-    if (!copy[platform].title.trim()) issues.push(`${label}标题`)
-    if (!copy[platform].body.trim()) issues.push(`${label}正文`)
+    if (!copy[platform]?.title.trim()) issues.push(`${label}标题`)
+    if (!copy[platform]?.body.trim()) issues.push(`${label}正文`)
     return issues
   })
+}
+
+export function platformCopyIssues(copy: WbCopy): string[] {
+  return selectedPlatformCopyIssues(Object.keys(wbPlatformLabels) as WbPlatform[], copy)
 }

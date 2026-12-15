@@ -11,6 +11,7 @@ import type {
 } from '../../shared/types'
 import { emptyWbCopy } from '../../shared/types'
 import { getWeChatConfig } from './adapters/wechat'
+import { selectedPlatformCopyIssues } from '../../shared/workbench-copy'
 import { rpaProfileExists } from './adapters/rpa'
 import { notifyPublishResult } from '../notifications'
 
@@ -252,6 +253,11 @@ export async function publishPackage(
   }
   if (!fs.existsSync(package_.mediaPath)) {
     throw new Error(`成片文件不存在：${package_.mediaPath}`)
+  }
+
+  const copyIssues = selectedPlatformCopyIssues(uniqueTargets, package_.copy)
+  if (copyIssues.length > 0) {
+    throw new Error(`文案未补全：${copyIssues.join('、')}`)
   }
 
   const now = new Date().toISOString()
