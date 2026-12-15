@@ -28,6 +28,7 @@ import type {
   WorkbenchTask
 } from '../../../shared/types'
 import { taskFailureReasons } from '../../../shared/failure'
+import { platformCopyIssues, wbPlatformLabels } from '../../../shared/workbench-copy'
 
 const stepLabels: Record<string, string> = {
   transcribe: '转写',
@@ -57,12 +58,8 @@ const statusLabels: Record<string, string> = {
   failed: '失败'
 }
 
-const platformMeta: Array<{ key: WbPlatform; label: string }> = [
-  { key: 'douyin', label: '抖音' },
-  { key: 'xiaohongshu', label: '小红书' },
-  { key: 'shipinhao', label: '视频号' },
-  { key: 'fuwuhao', label: '服务号' }
-]
+const platformMeta = (Object.keys(wbPlatformLabels) as Array<keyof typeof wbPlatformLabels>)
+  .map((key) => ({ key, label: wbPlatformLabels[key] }))
 
 interface TaskEdit {
   clips?: WbClip[]
@@ -86,15 +83,6 @@ interface TaskProgress {
   completed: number
   total: number
   percent: number
-}
-
-function platformCopyIssues(copy: WbCopy): string[] {
-  return platformMeta.flatMap(({ key, label }) => {
-    const issues: string[] = []
-    if (!copy[key].title.trim()) issues.push(`${label}标题`)
-    if (!copy[key].body.trim()) issues.push(`${label}正文`)
-    return issues
-  })
 }
 
 function taskProgress(task: WorkbenchTask): TaskProgress {
