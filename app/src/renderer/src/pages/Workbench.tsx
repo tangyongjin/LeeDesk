@@ -178,8 +178,9 @@ function TaskCard(props: {
   api: typeof window.leedesk
   highlighted: boolean
   onChanged: () => void
+  onConfirmed: () => Promise<void>
 }): JSX.Element {
-  const { task, api, highlighted, onChanged } = props
+  const { task, api, highlighted, onChanged, onConfirmed } = props
   const progress = taskProgress(task)
   const [expanded, setExpanded] = useState(false)
   const [transcript, setTranscript] = useState<string | null>(null)
@@ -202,6 +203,7 @@ function TaskCard(props: {
   const [generationBusy, setGenerationBusy] = useState(false)
   const [generationError, setGenerationError] = useState<string | null>(null)
   const [autoPersona, setAutoPersona] = useState(true)
+  const [confirming, setConfirming] = useState(false)
   const masterPath = task.masterPath ?? (task.hasVideo ? task.sourcePath : '')
   const [generationSource, setGenerationSource] = useState(masterPath)
 
@@ -278,10 +280,16 @@ function TaskCard(props: {
   }
 
   const confirm = async (): Promise<void> => {
-    await api.wbSaveCopy(task.id, copy)
-    await api.wbSetClips(task.id, clips)
-    await api.wbConfirm(task.id)
-    onChanged()
+    setConfirming(true)
+    try {
+      await api.wbSaveCopy(task.id, copy)
+      await api.wbSetClips(task.id, clips)
+      await api.wbConfirm(task.id)
+      await onConfirmed()
+      onChanged()
+    } finally {
+      setConfirming(false)
+    }
   }
 
   return (
@@ -640,10 +648,14 @@ function TaskCard(props: {
                 <button
                   type="button"
                   className="primary-button"
-                  disabled={task.status === 'confirmed'}
+                  disabled={task.status === 'confirmed' || confirming}
                   onClick={() => void confirm()}
                 >
-                  {task.status === 'confirmed' ? '已确认 ✓' : '确认待发布包'}
+                  {task.status === 'confirmed'
+                    ? '已确认 ✓'
+                    : confirming
+                      ? '确认中…'
+                      : '确认待发布包'}
                 </button>
                 <span className="wb-hint">确认后写入 manifest.json，作为发布（二期）的输入</span>
               </div>
@@ -1162,6 +1174,18 @@ export default function Workbench(): JSX.Element {
     setPublishPackages(await api.wbListPublishPackages())
   }, [api])
 
+  const syncConfirmedPublish = useCallback(async (): Promise<void> => {
+    setPublishScanning(true)
+    try {
+      setPublishPackages(await api.wbScanPublishPackages())
+      await Promise.all([reloadTasks(), reloadWorkspace()])
+    } catch (error: unknown) {
+      window.alert(error instanceof Error ? error.message : String(error))
+    } finally {
+      setPublishScanning(false)
+    }
+  }, [api, reloadTasks, reloadWorkspace])
+
   const reloadAnalytics = useCallback(async () => {
     setAnalytics(await api.wbAnalyticsOverview())
   }, [api])
@@ -1394,6 +1418,7 @@ export default function Workbench(): JSX.Element {
                     api={api}
                     highlighted={highlightedTaskId === task.id}
                     onChanged={() => void reloadTasks()}
+                    onConfirmed={syncConfirmedPublish}
                   />
                 ))}
               </div>
