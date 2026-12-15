@@ -26,6 +26,7 @@ import type {
   WbWorkspaceInfo,
   WorkbenchTask
 } from '../../../shared/types'
+import { taskFailureReasons } from '../../../shared/failure'
 
 const stepLabels: Record<string, string> = {
   transcribe: '转写',
@@ -324,6 +325,14 @@ function TaskCard(props: {
           {progress.completed}/{progress.total}
         </span>
       </div>
+
+      {!expanded && task.status === 'failed' && (
+        <div className="wb-error wb-failure-summary">
+          {taskFailureReasons(task).map(({ step, reason }) => (
+            <p key={step}><strong>{stepLabels[step]}失败：</strong>{reason}</p>
+          ))}
+        </div>
+      )}
 
       {expanded && (
         <div className="wb-task-body">

@@ -120,3 +120,23 @@ test('点击通知时调用窗口恢复回调', async () => {
     target: { type: 'task', id: task.id }
   })
 })
+
+test('任务失败通知携带关键原因', async () => {
+  const { notifications } = await loadModules()
+  const failedTask = {
+    id: 'task-2',
+    name: 'demo',
+    steps: {
+      transcribe: { status: 'failed', log: '[mp3 @ 0x1] Invalid data found when processing input' },
+      master: { status: 'pending' },
+      clips: { status: 'pending' },
+      drafts: { status: 'pending' }
+    }
+  } as unknown as WorkbenchTask
+
+  expect(notifications.notifyTaskFailed(failedTask, '转写')).toBe(true)
+  expect(notificationMock.ctor).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'LeeDesk 处理失败',
+    body: 'demo · 转写，原因：Invalid data found when processing input'
+  }))
+})

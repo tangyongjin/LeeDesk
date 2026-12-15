@@ -262,6 +262,10 @@
   padding: 16px 18px;
 }
 
+.wb-failure-summary {
+  margin: 0 18px 14px;
+}
+
 .wb-task-title strong {
   color: #1f2937;
   font-size: 15px;

@@ -1,5 +1,6 @@
 import { Notification } from 'electron'
 import type { AppNotification, PublishPackage, WorkbenchTask } from '../../shared/types'
+import { taskFailureReasons } from '../../shared/failure'
 import { getSettings } from '../settings'
 
 let activationHandler: ((notification: AppNotification) => void) | null = null
@@ -20,10 +21,13 @@ export function buildTaskReadyNotification(task: WorkbenchTask): AppNotification
 }
 
 export function buildTaskFailedNotification(task: WorkbenchTask, label: string): AppNotification {
+  const reason = taskFailureReasons(task)[0]?.reason
   return {
     kind: 'task-failed',
     title: 'LeeDesk 处理失败',
-    body: `${task.name} · ${label}，请查看可定位原因`,
+    body: reason
+      ? `${task.name} · ${label}，原因：${reason}`
+      : `${task.name} · ${label}，请查看可定位原因`,
     target: { type: 'task', id: task.id }
   }
 }
