@@ -748,6 +748,20 @@ function PublishPackageCard(props: {
     }
   }
 
+  const retryFailed = async (): Promise<void> => {
+    setPublishing(true)
+    setError(null)
+    try {
+      await api.wbRetryPublishPackage(pkg.id)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      onChanged()
+    } finally {
+      setPublishing(false)
+    }
+  }
+
   return (
     <article
       id={`publish-${pkg.id}`}
@@ -846,6 +860,11 @@ function PublishPackageCard(props: {
         >
           {publishing ? '发布中…' : '发起发布'}
         </button>
+        {pkg.status === 'failed' && !publishing && (
+          <button type="button" onClick={() => void retryFailed()}>
+            重试失败平台
+          </button>
+        )}
         {error && <span className="wb-error-text">{error}</span>}
       </div>
     </article>

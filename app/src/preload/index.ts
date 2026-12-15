@@ -115,6 +115,8 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbPublishChannels: (): Promise<PublishChannelInfo[]> => ipcRenderer.invoke('publish:channels'),
   wbPublishPackage: (packageId: string, platforms: WbPlatform[]): Promise<PublishPackage> =>
     ipcRenderer.invoke('publish:start', packageId, platforms),
+  wbRetryPublishPackage: (packageId: string): Promise<PublishPackage | null> =>
+    ipcRenderer.invoke('publish:retry-failed', packageId),
   wbOpenRpaLogin: (platform: WbPlatform): Promise<RpaLoginSession> =>
     ipcRenderer.invoke('publish:rpa-login', platform),
   wbGetSettings: (): Promise<AppSettingsInfo> => ipcRenderer.invoke('app:get-settings'),

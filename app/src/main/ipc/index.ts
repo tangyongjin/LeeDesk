@@ -69,6 +69,7 @@ import {
   getPublishChannelInfo,
   listPublishPackages,
   publishPackage,
+  retryFailedPublishPackage,
   scanPublishPackages
 } from '../publish'
 import { closeRpaLoginSessions, openRpaLogin } from '../publish/adapters/rpa'
@@ -311,5 +312,7 @@ export function registerIpc(): void {
   ipcMain.handle('publish:start', (_event, packageId: string, platforms: WbPlatform[]) => {
     return publishPackage(packageId, platforms)
   })
+  ipcMain.handle('publish:retry-failed', (_event, packageId: string) =>
+    retryFailedPublishPackage(packageId))
   ipcMain.handle('publish:rpa-login', (_event, platform: WbPlatform) => openRpaLogin(platform))
 }

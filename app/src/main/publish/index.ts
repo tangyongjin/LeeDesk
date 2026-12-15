@@ -321,6 +321,25 @@ export async function publishPackage(
   return clone(package_)
 }
 
+export async function retryFailedPublishPackage(
+  packageId: string
+): Promise<PublishPackage | null> {
+  const package_ = packages.find((item) => item.id === packageId)
+  if (!package_ || package_.status !== 'failed') return null
+
+  const running = PLATFORMS.some((platform) =>
+    package_.platforms[platform].status === 'running'
+  )
+  if (running) return null
+
+  const failedTargets = PLATFORMS.filter((platform) =>
+    package_.platforms[platform].status === 'failed'
+  )
+  if (failedTargets.length === 0) return null
+
+  return await publishPackage(packageId, failedTargets)
+}
+
 export function getPublishWorkspaceInfo(): { workspace: string; packagesFile: string; count: number } {
   const workspace = getWorkspace()
   return {

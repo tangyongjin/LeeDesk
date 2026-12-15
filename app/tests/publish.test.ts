@@ -201,3 +201,58 @@ test('未注册适配器时安全失败且不调用外部动作', async () => {
     message: '发布通道尚未接入'
   })
 })
+
+test('发布失败重试只调用失败平台且不重复成功平台', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'video.mp4')
+  fs.writeFileSync(mediaPath, 'video')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-retry',
+    task: 'retry-demo',
+    status: 'confirmed',
+    source: mediaPath,
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  publish.scanPublishPackages()
+
+  let douyinCalls = 0
+  let xiaohongshuCalls = 0
+  publish.registerPublishAdapter('douyin', {
+    publish: async () => {
+      douyinCalls += 1
+      return { url: 'https://example.com/douyin', message: '首次成功' }
+    }
+  })
+  publish.registerPublishAdapter('xiaohongshu', {
+    publish: async () => {
+      xiaohongshuCalls += 1
+      if (xiaohongshuCalls === 1) throw new Error('首次失败')
+      return { url: 'https://example.com/xhs', message: '重试成功' }
+    }
+  })
+
+  await expect(publish.publishPackage('task-retry', ['douyin', 'xiaohongshu']))
+    .rejects.toThrow('xiaohongshu: 首次失败')
+  expect(douyinCalls).toBe(1)
+  expect(xiaohongshuCalls).toBe(1)
+
+  const retried = await publish.retryFailedPublishPackage('task-retry')
+  expect(retried?.status).toBe('pending')
+  expect(douyinCalls).toBe(1)
+  expect(xiaohongshuCalls).toBe(2)
+  expect(retried?.platforms.douyin).toMatchObject({
+    status: 'succeeded',
+    url: 'https://example.com/douyin'
+  })
+  expect(retried?.platforms.xiaohongshu).toMatchObject({
+    status: 'succeeded',
+    url: 'https://example.com/xhs',
+    message: '重试成功'
+  })
+
+  expect(await publish.retryFailedPublishPackage('task-retry')).toBeNull()
+  expect(douyinCalls).toBe(1)
+  expect(xiaohongshuCalls).toBe(2)
+})
