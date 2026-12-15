@@ -82,7 +82,7 @@ test('通知开启时发送任务与发布简要通知', async () => {
   const message = notifications.buildPublishNotification(partial)
   expect(message.kind).toBe('publish-result')
   expect(message.title).toBe('LeeDesk 发布结果')
-  expect(message.body).toBe('demo · 2 个平台成功，2 个平台失败')
+  expect(message.body).toBe('demo · 2 个平台成功，小红书/服务号失败，原因：原因未返回')
   expect(notifications.notifyPublishResult(publishPackage)).toBe(true)
   expect(notificationMock.show).toHaveBeenCalledTimes(2)
 })
@@ -138,5 +138,47 @@ test('任务失败通知携带关键原因', async () => {
   expect(notificationMock.ctor).toHaveBeenCalledWith(expect.objectContaining({
     title: 'LeeDesk 处理失败',
     body: 'demo · 转写，原因：Invalid data found when processing input'
+  }))
+})
+
+test('发布失败通知携带失败平台和原因', async () => {
+  const { notifications } = await loadModules()
+  const failedPackage = {
+    id: 'publish-1',
+    name: 'demo',
+    status: 'failed',
+    platforms: {
+      douyin: { channel: 'browser_rpa', status: 'succeeded' },
+      xiaohongshu: { channel: 'browser_rpa', status: 'failed', message: '登录态已失效' },
+      shipinhao: { channel: 'browser_rpa', status: 'pending' },
+      fuwuhao: { channel: 'wechat_service_api', status: 'pending' }
+    }
+  } as unknown as PublishPackage
+
+  expect(notifications.notifyPublishResult(failedPackage)).toBe(true)
+  expect(notificationMock.ctor).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'LeeDesk 发布结果',
+    body: 'demo · 1 个平台成功，小红书失败，原因：登录态已失效'
+  }))
+})
+
+test('发布全部失败通知使用失败平台原因', async () => {
+  const { notifications } = await loadModules()
+  const failedPackage = {
+    id: 'publish-2',
+    name: 'demo',
+    status: 'failed',
+    platforms: {
+      douyin: { channel: 'browser_rpa', status: 'failed', message: '平台上传失败' },
+      xiaohongshu: { channel: 'browser_rpa', status: 'failed', message: '登录态已失效' },
+      shipinhao: { channel: 'browser_rpa', status: 'failed', message: '页面超时' },
+      fuwuhao: { channel: 'wechat_service_api', status: 'failed', message: 'invalid appid' }
+    }
+  } as unknown as PublishPackage
+
+  expect(notifications.notifyPublishResult(failedPackage)).toBe(true)
+  expect(notificationMock.ctor).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'LeeDesk 发布失败',
+    body: 'demo · 抖音/小红书/视频号/服务号失败，原因：平台上传失败'
   }))
 })

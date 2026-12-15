@@ -1,6 +1,7 @@
 import { Notification } from 'electron'
 import type { AppNotification, PublishPackage, WorkbenchTask } from '../../shared/types'
 import { taskFailureReasons } from '../../shared/failure'
+import { publishFailureReasons } from '../../shared/publish-failure'
 import { getSettings } from '../settings'
 
 let activationHandler: ((notification: AppNotification) => void) | null = null
@@ -35,18 +36,25 @@ export function buildTaskFailedNotification(task: WorkbenchTask, label: string):
 export function buildPublishNotification(pkg: PublishPackage): AppNotification {
   const states = Object.values(pkg.platforms)
   const succeeded = states.filter((item) => item.status === 'succeeded').length
-  const failed = states.filter((item) => item.status === 'failed').length
-  const partial = succeeded > 0 && failed > 0
+  const failures = publishFailureReasons(pkg)
+  const partial = succeeded > 0 && failures.length > 0
   const title = partial
     ? 'LeeDesk 发布结果'
     : pkg.status === 'succeeded'
       ? 'LeeDesk 发布完成'
       : 'LeeDesk 发布失败'
-  const body = partial
-    ? `${pkg.name} · ${succeeded} 个平台成功，${failed} 个平台失败`
-    : pkg.status === 'succeeded'
-      ? `${pkg.name} · 发布成功`
-      : `${pkg.name} · 发布失败，请查看失败原因`
+
+  let body = `${pkg.name} · 发布失败，请查看失败原因`
+  if (pkg.status === 'succeeded') {
+    body = `${pkg.name} · 发布成功`
+  } else if (failures.length > 0) {
+    const labels = failures.map((item) => item.label).join('/')
+    const reason = failures[0]?.reason
+    body = partial
+      ? `${pkg.name} · ${succeeded} 个平台成功，${labels}失败，原因：${reason}`
+      : `${pkg.name} · ${labels}失败，原因：${reason}`
+  }
+
   return {
     kind: 'publish-result',
     title,
