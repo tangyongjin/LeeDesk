@@ -88,6 +88,15 @@ interface TaskProgress {
   percent: number
 }
 
+function platformCopyIssues(copy: WbCopy): string[] {
+  return platformMeta.flatMap(({ key, label }) => {
+    const issues: string[] = []
+    if (!copy[key].title.trim()) issues.push(`${label}标题`)
+    if (!copy[key].body.trim()) issues.push(`${label}正文`)
+    return issues
+  })
+}
+
 function taskProgress(task: WorkbenchTask): TaskProgress {
   const requiredSteps: Array<keyof WorkbenchTask['steps']> = task.hasVideo
     ? ['transcribe', 'clips', 'drafts']
@@ -272,6 +281,7 @@ function TaskCard(props: {
   }, [highlighted])
 
   const isReady = task.status === 'ready' || task.status === 'confirmed'
+  const copyIssues = platformCopyIssues(copy)
 
   const toggleTranscript = async (): Promise<void> => {
     if (transcript === null) {
@@ -700,10 +710,16 @@ function TaskCard(props: {
               )}
 
               <div className="wb-confirm">
+                {task.status === 'ready' && copyIssues.length > 0 && (
+                  <div className="wb-copy-warning" role="alert">
+                    <span>文案未补全：{copyIssues.join('、')}</span>
+                    <button type="button" onClick={() => setClipTab('copy')}>去补全</button>
+                  </div>
+                )}
                 <button
                   type="button"
                   className="primary-button"
-                  disabled={task.status === 'confirmed' || confirming}
+                  disabled={task.status === 'confirmed' || confirming || copyIssues.length > 0}
                   onClick={() => void confirm()}
                 >
                   {task.status === 'confirmed'

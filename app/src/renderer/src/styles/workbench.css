@@ -74,6 +74,9 @@
   --wb-danger: #b91c1c;
   --wb-danger-bg: #fff1f0;
   --wb-danger-border: #f4b8b5;
+  --wb-warning: #92400e;
+  --wb-warning-bg: #fff8ea;
+  --wb-warning-border: #f2c46d;
   background:
     radial-gradient(circle at 0 0, rgba(79, 70, 229, 0.08), transparent 28rem),
     radial-gradient(circle at 100% 0, rgba(14, 165, 233, 0.07), transparent 26rem),
@@ -361,6 +364,25 @@
   color: #38414f;
 }
 
+.wb-copy-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1 1 100%;
+  padding: 10px 12px;
+  border: 1px solid #f2c46d;
+  border-radius: 10px;
+  background: var(--wb-warning-bg);
+  color: var(--wb-warning);
+  border-color: var(--wb-warning-border);
+  font-size: 13px;
+}
+
+.wb-copy-warning button {
+  flex: none;
+}
+
 .wb-hint {
   color: #626b7b;
 }
@@ -378,6 +400,9 @@
     --wb-danger: #ffb4ae;
     --wb-danger-bg: #3a2228;
     --wb-danger-border: #683842;
+    --wb-warning: #ffd68a;
+    --wb-warning-bg: #3d2f1a;
+    --wb-warning-border: #7c5f2a;
     background:
       radial-gradient(circle at 0 0, rgba(99, 102, 241, 0.12), transparent 30rem),
       radial-gradient(circle at 100% 0, rgba(14, 165, 233, 0.08), transparent 28rem),
