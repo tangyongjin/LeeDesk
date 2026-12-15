@@ -73,6 +73,15 @@ function clipUrl(filePath: string): string {
   return `asset://local/${encodeURIComponent(filePath)}`
 }
 
+const AUDIO_MEDIA_EXTENSIONS = new Set([
+  'mp3', 'wav', 'm4a', 'flac', 'aac', 'ogg', 'opus'
+])
+
+function isAudioMediaPath(filePath: string): boolean {
+  const extension = filePath.split('.').pop()?.toLowerCase() ?? ''
+  return AUDIO_MEDIA_EXTENSIONS.has(extension)
+}
+
 interface TaskProgress {
   completed: number
   total: number
@@ -748,6 +757,7 @@ function PublishPackageCard(props: {
   const { pkg, api, highlighted, onChanged } = props
   const [selected, setSelected] = useState<WbPlatform[]>([])
   const [publishing, setPublishing] = useState(false)
+  const [showMediaPreview, setShowMediaPreview] = useState(false)
   const [showClipPreviews, setShowClipPreviews] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [generationInfo, setGenerationInfo] = useState<GenerationWorkspaceInfo | null>(null)
@@ -847,6 +857,35 @@ function PublishPackageCard(props: {
         <code>{pkg.mediaPath}</code>
         <span>{pkg.mediaType === 'master' ? '播客正片' : '源素材'}</span>
       </div>
+
+      <section className="wb-package-preview">
+        <div className="wb-section-head">
+          <h4>成片预览</h4>
+          <button
+            type="button"
+            onClick={() => setShowMediaPreview((current) => !current)}
+          >
+            {showMediaPreview ? '收起成片预览' : '查看成片预览'}
+          </button>
+        </div>
+        {!showMediaPreview ? (
+          <small>点击「查看成片预览」后加载本地文件。</small>
+        ) : isAudioMediaPath(pkg.mediaPath) ? (
+          <audio
+            className="wb-package-media-audio"
+            controls
+            preload="metadata"
+            src={clipUrl(pkg.mediaPath)}
+          />
+        ) : (
+          <video
+            className="wb-package-media-video"
+            controls
+            preload="metadata"
+            src={clipUrl(pkg.mediaPath)}
+          />
+        )}
+      </section>
 
       <section className="wb-package-preview">
         <div className="wb-section-head">
