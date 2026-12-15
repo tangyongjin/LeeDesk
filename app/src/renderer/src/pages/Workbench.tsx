@@ -28,7 +28,7 @@ import type {
   WorkbenchTask
 } from '../../../shared/types'
 import { taskFailureReasons } from '../../../shared/failure'
-import { platformCopyIssues, wbPlatformLabels } from '../../../shared/workbench-copy'
+import { platformCopyIssues, selectedPlatformCopyIssues, wbPlatformLabels } from '../../../shared/workbench-copy'
 
 const stepLabels: Record<string, string> = {
   transcribe: '转写',
@@ -760,6 +760,7 @@ function PublishPackageCard(props: {
 }): JSX.Element {
   const { pkg, api, highlighted, onChanged } = props
   const [selected, setSelected] = useState<WbPlatform[]>([])
+  const selectedCopyIssues = selectedPlatformCopyIssues(selected, pkg.copy)
   const [publishing, setPublishing] = useState(false)
   const [showMediaPreview, setShowMediaPreview] = useState(false)
   const [showClipPreviews, setShowClipPreviews] = useState(false)
@@ -1017,10 +1018,15 @@ function PublishPackageCard(props: {
       </div>
 
       <div className="wb-package-actions">
+        {selectedCopyIssues.length > 0 && (
+          <div className="wb-copy-warning" role="alert">
+            <span>文案未补全：{selectedCopyIssues.join('、')}</span>
+          </div>
+        )}
         <button
           type="button"
           className="primary-button"
-          disabled={selected.length === 0 || publishing}
+          disabled={selected.length === 0 || selectedCopyIssues.length > 0 || publishing}
           onClick={() => void publish()}
         >
           {publishing ? '发布中…' : '发起发布'}
