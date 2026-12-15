@@ -41,7 +41,8 @@ function createContext() {
     textContent: vi.fn(),
     evaluate: vi.fn(),
     click: vi.fn(),
-    frames: vi.fn(() => [] as unknown[])
+    frames: vi.fn(() => [] as unknown[]),
+    close: vi.fn()
   }
   const context = {
     pages: vi.fn(() => [] as unknown[]),
@@ -180,6 +181,7 @@ test('浏览器采集成功后解析数字、逗号和中文单位并按 ID 合�
   expect(updated.metrics.revenue).toBe(1234.57)
   expect(updated.metrics.comments).toBe(3)
   expect(getAnalyticsOverview().info.records).toBe(1)
+  expect(page.close).toHaveBeenCalledTimes(1)
 })
 
 test('抖音管理页模式按外部作品 ID 读取真实指标', async () => {
@@ -231,6 +233,7 @@ test('抖音管理页找不到作品时不更新业务数据', async () => {
   const overview = getAnalyticsOverview()
   expect(overview.records[0].source).toBe('manual_import')
   expect(overview.records[0].metrics.views).toBe(1)
+  expect(page.close).toHaveBeenCalledTimes(1)
 })
 
 test('小红书笔记管理页模式按外部笔记 ID 读取真实指标', async () => {
@@ -383,4 +386,5 @@ test('成功确认选择器缺失时不更新业务数据', async () => {
   const overview = getAnalyticsOverview()
   expect(overview.records[0].source).toBe('manual_import')
   expect(overview.records[0].metrics.views).toBe(1)
+  expect(page.close).toHaveBeenCalledTimes(1)
 })

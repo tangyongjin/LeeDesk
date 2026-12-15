@@ -411,5 +411,11 @@ export async function collectBrowserAnalyticsMetrics(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`${platform} 浏览器表现数据采集失败：${message}`)
+  } finally {
+    try {
+      await page.close()
+    } catch {
+      // 页签可能已被用户或平台关闭；不影响采集结果。
+    }
   }
 }
