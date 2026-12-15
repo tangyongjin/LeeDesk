@@ -788,6 +788,7 @@ function PublishPackageCard(props: {
           <small>确认于 {formatTime(pkg.confirmedAt)} · {pkg.clips.length} 条切片</small>
         </div>
         <div className="wb-file-actions">
+          <button type="button" onClick={() => void api.wbReveal(pkg.dir)}>打开发布目录</button>
           <button type="button" onClick={() => void api.wbReveal(pkg.mediaPath)}>打开成片</button>
           <span className={`wb-status wb-status-${pkg.status}`}>
             {publishStatusLabels[pkg.status] ?? pkg.status}
@@ -857,6 +858,20 @@ function PublishPackageCard(props: {
               <em className={`wb-status wb-status-${state.status}`}>
                 {publishStatusLabels[state.status] ?? state.status}
               </em>
+              {state.url && (
+                <>
+                  <small>{state.url}</small>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      void api.openLink(state.url!)
+                    }}
+                  >
+                    打开链接
+                  </button>
+                </>
+              )}
               {state.message && <small>{state.message}</small>}
             </label>
           )
