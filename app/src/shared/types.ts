@@ -438,6 +438,17 @@ export interface PublishWorkspaceInfo {
 
 export type AppNotificationKind = 'task-ready' | 'task-failed' | 'publish-result'
 
+export type AppNotificationTarget =
+  | { type: 'task'; id: string }
+  | { type: 'publish'; id: string }
+
+export interface AppNotification {
+  kind: AppNotificationKind
+  title: string
+  body: string
+  target?: AppNotificationTarget
+}
+
 export interface AppSettings {
   notificationsEnabled: boolean
   openAtLogin: boolean

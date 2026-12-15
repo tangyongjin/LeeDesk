@@ -4,6 +4,7 @@ import type {
   AnalyticsMetrics,
   AnalyticsRecord,
   AnalyticsOverview,
+  AppNotification,
   AppSettingsInfo,
   CommentRpaCheckResult,
   EnvironmentReadiness,
@@ -174,9 +175,10 @@ function CopyBlock(props: {
 function TaskCard(props: {
   task: WorkbenchTask
   api: typeof window.leedesk
+  highlighted: boolean
   onChanged: () => void
 }): JSX.Element {
-  const { task, api, onChanged } = props
+  const { task, api, highlighted, onChanged } = props
   const progress = taskProgress(task)
   const [expanded, setExpanded] = useState(false)
   const [transcript, setTranscript] = useState<string | null>(null)
@@ -206,6 +208,10 @@ function TaskCard(props: {
     setClips(task.clips)
     setCopy(task.copy)
   }, [task])
+
+  useEffect(() => {
+    if (highlighted) setExpanded(true)
+  }, [highlighted])
 
   const isReady = task.status === 'ready' || task.status === 'confirmed'
 
@@ -278,7 +284,14 @@ function TaskCard(props: {
   }
 
   return (
-    <article className={expanded ? "wb-task expanded" : "wb-task"}>
+    <article
+      id={`task-${task.id}`}
+      className={[
+        'wb-task',
+        expanded ? 'expanded' : '',
+        highlighted ? 'wb-notification-highlight' : ''
+      ].filter(Boolean).join(' ')}
+    >
       <header className="wb-task-head" onClick={() => setExpanded(!expanded)}>
         <div className="wb-task-title">
           <strong>{task.name}</strong>
@@ -656,9 +669,10 @@ const channelLabels: Record<string, string> = {
 function PublishPackageCard(props: {
   pkg: PublishPackage
   api: typeof window.leedesk
+  highlighted: boolean
   onChanged: () => void
 }): JSX.Element {
-  const { pkg, api, onChanged } = props
+  const { pkg, api, highlighted, onChanged } = props
   const [selected, setSelected] = useState<WbPlatform[]>([])
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -720,7 +734,13 @@ function PublishPackageCard(props: {
   }
 
   return (
-    <article className={`wb-package wb-package-${pkg.status}`}>
+    <article
+      id={`publish-${pkg.id}`}
+      className={[
+      'wb-package',
+      `wb-package-${pkg.status}`,
+      highlighted ? 'wb-notification-highlight' : ''
+    ].filter(Boolean).join(' ')}>
       <header className="wb-section-head">
         <div>
           <strong>{pkg.name}</strong>
@@ -1074,6 +1094,8 @@ export default function Workbench(): JSX.Element {
   const [analyticsImporting, setAnalyticsImporting] = useState(false)
   const [appSettings, setAppSettings] = useState<AppSettingsInfo | null>(null)
   const [settingsSaving, setSettingsSaving] = useState<'notifications' | 'login' | null>(null)
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null)
+  const [highlightedPackageId, setHighlightedPackageId] = useState<string | null>(null)
   const [rpaOpening, setRpaOpening] = useState<WbPlatform | null>(null)
   const [commentCheckPlatform, setCommentCheckPlatform] = useState<Exclude<WbPlatform, 'fuwuhao'>>('douyin')
   const [commentCheckExternalId, setCommentCheckExternalId] = useState('')
@@ -1161,6 +1183,31 @@ export default function Workbench(): JSX.Element {
     }
     if (view === 'data') void reloadAnalytics()
   }, [api, view, reloadMaterials, reloadOutputs, reloadWorkspace, reloadPublishPackages, reloadPublishChannels, reloadAnalytics, reloadSettings, reloadEnvironment])
+
+  useEffect(() => {
+    return api.wbOnNotificationActivated((notification: AppNotification) => {
+      const targetId = notification.target?.id ?? null
+      if (notification.target?.type === 'publish' && targetId) {
+        setHighlightedTaskId(null)
+        setHighlightedPackageId(targetId)
+        setView('publish')
+      } else if (notification.target?.type === 'task' && targetId) {
+        setHighlightedPackageId(null)
+        setHighlightedTaskId(targetId)
+        setView('tasks')
+      }
+      if (!targetId) return
+      window.setTimeout(() => {
+        document
+          .getElementById(`${notification.target?.type === 'publish' ? 'publish' : 'task'}-${targetId}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 120)
+      window.setTimeout(() => {
+        setHighlightedTaskId((current) => (current === targetId ? null : current))
+        setHighlightedPackageId((current) => (current === targetId ? null : current))
+      }, 2600)
+    })
+  }, [api])
 
   const create = async (): Promise<void> => {
     setCreating(true)
@@ -1307,7 +1354,13 @@ export default function Workbench(): JSX.Element {
               )}
               <div className="wb-list">
                 {tasks.map((task) => (
-                  <TaskCard key={task.id} task={task} api={api} onChanged={() => void reloadTasks()} />
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    api={api}
+                    highlighted={highlightedTaskId === task.id}
+                    onChanged={() => void reloadTasks()}
+                  />
                 ))}
               </div>
             </>
@@ -1487,6 +1540,7 @@ export default function Workbench(): JSX.Element {
                       key={pkg.id}
                       pkg={pkg}
                       api={api}
+                      highlighted={highlightedPackageId === pkg.id}
                       onChanged={() => void reloadPublishPackages()}
                     />
                   ))}

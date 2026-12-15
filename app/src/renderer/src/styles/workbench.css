@@ -246,6 +246,18 @@
   box-shadow: var(--wb-shadow);
 }
 
+.wb-notification-highlight {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18), var(--wb-shadow);
+  animation: wb-notification-pulse 1.2s ease;
+}
+
+@keyframes wb-notification-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.34); }
+  70% { box-shadow: 0 0 0 10px rgba(79, 70, 229, 0); }
+  100% { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18), var(--wb-shadow); }
+}
+
 .wb-task-head {
   padding: 16px 18px;
 }

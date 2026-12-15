@@ -11,6 +11,7 @@ import type {
 import type {
   AnalyticsComment,
   AnalyticsOverview,
+  AppNotification,
   AppSettingsInfo,
   EnvironmentReadiness,
   ServiceAccountConnectivity,
@@ -126,5 +127,12 @@ contextBridge.exposeInMainWorld('leedesk', {
     const handler = () => cb()
     ipcRenderer.on('wb:tasks-updated', handler)
     return () => { ipcRenderer.removeListener('wb:tasks-updated', handler) }
+  },
+  wbOnNotificationActivated: (cb: (notification: AppNotification) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, notification: AppNotification): void => {
+      cb(notification)
+    }
+    ipcRenderer.on('app:notification-activated', handler)
+    return () => { ipcRenderer.removeListener('app:notification-activated', handler) }
   }
 })

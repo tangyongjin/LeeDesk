@@ -122,7 +122,13 @@ if (hasSingleInstanceLock) {
     registerCommentSender('shipinhao', createBrowserCommentSender('shipinhao'))
     registerCommentSender('fuwuhao', createWeChatCommentSender())
     registerIpc()
-    setNotificationActivationHandler(showPrimaryWindow)
+    setNotificationActivationHandler((notification) => {
+      showPrimaryWindow()
+      const primary = BrowserWindow.getAllWindows()[0]
+      if (primary && !primary.isDestroyed()) {
+        primary.webContents.send('app:notification-activated', notification)
+      }
+    })
     const win = createWindow()
     const trayIcon = nativeImage.createFromDataURL(
       'data:image/svg+xml;base64,' + Buffer.from(

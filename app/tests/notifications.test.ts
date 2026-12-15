@@ -64,6 +64,9 @@ test('通知开启时发送任务与发布简要通知', async () => {
     title: 'LeeDesk 待确认',
     body: 'demo 已完成处理，请在工作台确认切片与文案'
   })
+  expect(notifications.buildTaskReadyNotification(task).target).toEqual({ type: 'task', id: task.id })
+  expect(notifications.buildTaskFailedNotification(task, '转写').target).toEqual({ type: 'task', id: task.id })
+  expect(notifications.buildPublishNotification(publishPackage).target).toEqual({ type: 'publish', id: publishPackage.id })
   expect(notificationMock.show).toHaveBeenCalledTimes(1)
 
   const partial = {
@@ -102,13 +105,18 @@ test('系统不支持通知时安全跳过', async () => {
 
 test('点击通知时调用窗口恢复回调', async () => {
   const { notifications } = await loadModules()
-  const focusWindow = vi.fn()
-  notifications.setNotificationActivationHandler(focusWindow)
+  const activate = vi.fn()
+  notifications.setNotificationActivationHandler(activate)
 
   expect(notifications.notifyTaskReady(task)).toBe(true)
   expect(notificationMock.on).toHaveBeenCalledWith('click', expect.any(Function))
   const clickHandler = notificationMock.on.mock.calls[0]?.[1] as () => void
 
   clickHandler()
-  expect(focusWindow).toHaveBeenCalledTimes(1)
+  expect(activate).toHaveBeenCalledWith({
+    kind: 'task-ready',
+    title: 'LeeDesk 待确认',
+    body: 'demo 已完成处理，请在工作台确认切片与文案',
+    target: { type: 'task', id: task.id }
+  })
 })

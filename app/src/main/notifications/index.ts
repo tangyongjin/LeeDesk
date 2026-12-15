@@ -1,16 +1,12 @@
 import { Notification } from 'electron'
-import type { AppNotificationKind, PublishPackage, WorkbenchTask } from '../../shared/types'
+import type { AppNotification, PublishPackage, WorkbenchTask } from '../../shared/types'
 import { getSettings } from '../settings'
 
-export interface AppNotification {
-  kind: AppNotificationKind
-  title: string
-  body: string
-}
+let activationHandler: ((notification: AppNotification) => void) | null = null
 
-let activationHandler: (() => void) | null = null
-
-export function setNotificationActivationHandler(handler: (() => void) | null): void {
+export function setNotificationActivationHandler(
+  handler: ((notification: AppNotification) => void) | null
+): void {
   activationHandler = handler
 }
 
@@ -18,7 +14,8 @@ export function buildTaskReadyNotification(task: WorkbenchTask): AppNotification
   return {
     kind: 'task-ready',
     title: 'LeeDesk 待确认',
-    body: `${task.name} 已完成处理，请在工作台确认切片与文案`
+    body: `${task.name} 已完成处理，请在工作台确认切片与文案`,
+    target: { type: 'task', id: task.id }
   }
 }
 
@@ -26,7 +23,8 @@ export function buildTaskFailedNotification(task: WorkbenchTask, label: string):
   return {
     kind: 'task-failed',
     title: 'LeeDesk 处理失败',
-    body: `${task.name} · ${label}，请查看可定位原因`
+    body: `${task.name} · ${label}，请查看可定位原因`,
+    target: { type: 'task', id: task.id }
   }
 }
 
@@ -45,7 +43,12 @@ export function buildPublishNotification(pkg: PublishPackage): AppNotification {
     : pkg.status === 'succeeded'
       ? `${pkg.name} · 发布成功`
       : `${pkg.name} · 发布失败，请查看失败原因`
-  return { kind: 'publish-result', title, body }
+  return {
+    kind: 'publish-result',
+    title,
+    body,
+    target: { type: 'publish', id: pkg.id }
+  }
 }
 
 export function showDesktopNotification(notification: AppNotification): boolean {
@@ -53,7 +56,7 @@ export function showDesktopNotification(notification: AppNotification): boolean 
   if (!getSettings().notificationsEnabled || !supported) return false
   const nativeNotification = new Notification({ title: notification.title, body: notification.body })
   nativeNotification.on('click', () => {
-    activationHandler?.()
+    activationHandler?.(notification)
   })
   nativeNotification.show()
   return true
