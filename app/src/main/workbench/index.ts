@@ -53,15 +53,25 @@ let inboxScanning = false
 
 export function loadTasks(): void {
   try {
-    tasks = JSON.parse(fs.readFileSync(TASKS_FILE, 'utf-8')) as WorkbenchTask[]
+    const parsed = JSON.parse(fs.readFileSync(TASKS_FILE, 'utf-8')) as unknown
+    if (!Array.isArray(parsed)) throw new TypeError('tasks.json 不是数组')
+    tasks = parsed as WorkbenchTask[]
   } catch {
+    // 损坏现场必须保留，避免下次写入把可恢复的数据覆盖掉。
+    if (fs.existsSync(TASKS_FILE)) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const backupPath = `${TASKS_FILE}.corrupt-${stamp}-${randomUUID().slice(0, 8)}`
+      fs.renameSync(TASKS_FILE, backupPath)
+    }
     tasks = []
   }
 }
 
 function persist(): void {
   fs.mkdirSync(WORKSPACE, { recursive: true })
-  fs.writeFileSync(TASKS_FILE, JSON.stringify(tasks, null, 2))
+  const tempPath = `${TASKS_FILE}.tmp-${process.pid}-${randomUUID().slice(0, 8)}`
+  fs.writeFileSync(tempPath, JSON.stringify(tasks, null, 2))
+  fs.renameSync(tempPath, TASKS_FILE)
 }
 
 function notify(): void {

@@ -132,6 +132,43 @@ test('工作台 inbox、外部素材、确认与忽略非媒体文件流程', as
   expect(fs.existsSync(notesPath)).toBe(true)
 })
 
+test('损坏 tasks.json 会先备份并从空状态恢复', async () => {
+  const tasksFile = path.join(workspace, 'tasks.json')
+  fs.writeFileSync(tasksFile, '{bad json')
+
+  const workbench = await loadWorkbench()
+  workbench.loadTasks()
+
+  expect(fs.existsSync(tasksFile)).toBe(false)
+  const backupName = fs.readdirSync(workspace).find((name) => name.startsWith('tasks.json.corrupt-'))
+  expect(backupName).toBeDefined()
+  expect(fs.readFileSync(path.join(workspace, backupName!), 'utf8')).toBe('{bad json')
+  expect(workbench.listTasks()).toEqual([])
+})
+
+test('tasks.json 写入使用临时文件且正常持久化后无临时残留', async () => {
+  const outsidePath = path.join(root, 'atomic-source.mp4')
+  fs.writeFileSync(outsidePath, 'video')
+  const writeSpy = vi.spyOn(fs, 'writeFileSync')
+
+  const workbench = await loadWorkbench()
+  const task = workbench.createTask(outsidePath)
+  expect(task).not.toBeNull()
+  if (!task) throw new Error('原子保存测试任务创建失败')
+
+  const taskWriteCalls = writeSpy.mock.calls.filter(([target]) => {
+    return typeof target === 'string' && target.startsWith(`${workspace}/tasks.json`)
+  })
+  expect(taskWriteCalls.length).toBeGreaterThan(0)
+  for (const [target] of taskWriteCalls) {
+    expect(String(target)).toMatch(/\/tasks\.json\.tmp-\d+-[0-9a-f-]+$/)
+  }
+  expect(fs.existsSync(path.join(workspace, 'tasks.json'))).toBe(true)
+  expect(fs.readdirSync(workspace).some((name) => name.startsWith('tasks.json.tmp-'))).toBe(false)
+
+  writeSpy.mockRestore()
+})
+
 test('inbox 文件事件稳定后自动创建任务且忽略非媒体文件', async () => {
   const workbench = await loadWorkbench()
 
