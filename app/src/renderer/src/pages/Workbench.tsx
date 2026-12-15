@@ -18,6 +18,7 @@ import type {
   GenerationWorkspaceInfo,
   PublishChannelInfo,
   PublishPackage,
+  PublishStatus,
   WbClip,
   WbCopy,
   WbMaterialFile,
@@ -1150,6 +1151,7 @@ export default function Workbench(): JSX.Element {
   const [workspace, setWorkspace] = useState<WbWorkspaceInfo | null>(null)
   const [publishPackages, setPublishPackages] = useState<PublishPackage[]>([])
   const [publishScanning, setPublishScanning] = useState(false)
+  const [publishStatusFilter, setPublishStatusFilter] = useState<PublishStatus | 'all'>('all')
   const [publishChannels, setPublishChannels] = useState<PublishChannelInfo[]>([])
   const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null)
   const [analyticsImporting, setAnalyticsImporting] = useState(false)
@@ -1281,6 +1283,18 @@ export default function Workbench(): JSX.Element {
       }, 2600)
     })
   }, [api])
+
+  const filteredPublishPackages = publishPackages.filter((pkg) =>
+    publishStatusFilter === 'all' ? true : pkg.status === publishStatusFilter
+  )
+
+  const publishStatusCounts = {
+    all: publishPackages.length,
+    pending: publishPackages.filter((pkg) => pkg.status === 'pending').length,
+    running: publishPackages.filter((pkg) => pkg.status === 'running').length,
+    succeeded: publishPackages.filter((pkg) => pkg.status === 'succeeded').length,
+    failed: publishPackages.filter((pkg) => pkg.status === 'failed').length
+  }
 
   const create = async (): Promise<void> => {
     setCreating(true)
@@ -1601,15 +1615,36 @@ export default function Workbench(): JSX.Element {
               <section className="wb-panel">
                 <div className="wb-section-head">
                   <h2>待发布包</h2>
-                  <span>{publishPackages.length} 个</span>
+                  <span>{filteredPublishPackages.length} / {publishPackages.length} 个</span>
+                </div>
+                <div className="wb-status-filter">
+                  {([
+                    ['all', '全部'],
+                    ['pending', '待发布'],
+                    ['running', '发布中'],
+                    ['succeeded', '已发布'],
+                    ['failed', '失败']
+                  ] as Array<[PublishStatus | 'all', string]>).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={publishStatusFilter === key ? 'active' : ''}
+                      onClick={() => setPublishStatusFilter(key)}
+                    >
+                      {label} {publishStatusCounts[key]}
+                    </button>
+                  ))}
                 </div>
                 {publishPackages.length === 0 && (
                   <div className="wb-empty">
-                    还没有确认包。任务在侧滑面板确认后，点击「扫描确认包」导入发布层。
+                    还没有确认包。任务在侧滑面板确认后会自动导入发布层。
                   </div>
                 )}
+                {publishPackages.length > 0 && filteredPublishPackages.length === 0 && (
+                  <div className="wb-empty">当前筛选下没有发布包。</div>
+                )}
                 <div className="wb-package-list">
-                  {publishPackages.map((pkg) => (
+                  {filteredPublishPackages.map((pkg) => (
                     <PublishPackageCard
                       key={pkg.id}
                       pkg={pkg}

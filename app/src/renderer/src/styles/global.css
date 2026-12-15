@@ -1178,6 +1178,9 @@ textarea {
   z-index: 121;
   pointer-events: none;
 }
+.wb-status-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.wb-status-filter button { font-size: 12px; padding: 5px 10px; }
+.wb-status-filter button.active { border-color: var(--primary); color: var(--primary); }
 .wb-package-list { display: grid; gap: 14px; margin-top: 14px; }
 .wb-package {
   border: 1px solid var(--wb-border);
