@@ -4,13 +4,13 @@
   "description": "自媒体工作台",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "preview": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "check:environment": "node --experimental-strip-types scripts/check-environment.ts",
+    "dev": "node scripts/ensure-node.cjs && electron-vite dev",
+    "build": "node scripts/ensure-node.cjs && electron-vite build",
+    "preview": "node scripts/ensure-node.cjs && electron-vite preview",
+    "typecheck": "node scripts/ensure-node.cjs && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "node scripts/ensure-node.cjs && vitest run",
+    "test:watch": "node scripts/ensure-node.cjs && vitest",
+    "check:environment": "node scripts/ensure-node.cjs && node --experimental-strip-types scripts/check-environment.ts",
     "verify": "npm run typecheck && npm test -- --run && npm run build && npm run check:environment"
   },
   "devDependencies": {
@@ -28,5 +28,8 @@
     "playwright": "^1.66.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
+  },
+  "engines": {
+    "node": ">=22.20.0"
   }
 }
