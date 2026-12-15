@@ -3,6 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { registerIpc } from './ipc'
 import { getSettings } from './settings'
+import { setNotificationActivationHandler } from './notifications'
 import { getWorkspaceInfo, setTasksChangedHandler, startInboxWatcher, stopInboxWatcher } from './workbench'
 import { registerCommentSender } from './analytics'
 import { createBrowserCommentSender } from './comments/adapters/browser'
@@ -121,6 +122,7 @@ if (hasSingleInstanceLock) {
     registerCommentSender('shipinhao', createBrowserCommentSender('shipinhao'))
     registerCommentSender('fuwuhao', createWeChatCommentSender())
     registerIpc()
+    setNotificationActivationHandler(showPrimaryWindow)
     const win = createWindow()
     const trayIcon = nativeImage.createFromDataURL(
       'data:image/svg+xml;base64,' + Buffer.from(

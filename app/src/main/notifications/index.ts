@@ -8,6 +8,12 @@ export interface AppNotification {
   body: string
 }
 
+let activationHandler: (() => void) | null = null
+
+export function setNotificationActivationHandler(handler: (() => void) | null): void {
+  activationHandler = handler
+}
+
 export function buildTaskReadyNotification(task: WorkbenchTask): AppNotification {
   return {
     kind: 'task-ready',
@@ -45,7 +51,11 @@ export function buildPublishNotification(pkg: PublishPackage): AppNotification {
 export function showDesktopNotification(notification: AppNotification): boolean {
   const supported = Notification.isSupported?.() ?? false
   if (!getSettings().notificationsEnabled || !supported) return false
-  new Notification({ title: notification.title, body: notification.body }).show()
+  const nativeNotification = new Notification({ title: notification.title, body: notification.body })
+  nativeNotification.on('click', () => {
+    activationHandler?.()
+  })
+  nativeNotification.show()
   return true
 }
 

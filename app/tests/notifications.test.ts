@@ -6,9 +6,10 @@ import type { PublishPackage, WorkbenchTask } from '../src/shared/types'
 
 const notificationMock = vi.hoisted(() => {
   const show = vi.fn()
-  const ctor = vi.fn().mockImplementation(() => ({ show }))
+  const on = vi.fn()
+  const ctor = vi.fn().mockImplementation(() => ({ show, on }))
   const electronCtor = Object.assign(ctor, { isSupported: () => true })
-  return { show, ctor, electronCtor }
+  return { show, on, ctor, electronCtor }
 })
 
 vi.mock('electron', () => ({
@@ -46,6 +47,7 @@ beforeEach(() => {
   fs.mkdirSync(path.join(workspace, 'config'), { recursive: true })
   notificationMock.ctor.mockClear()
   notificationMock.show.mockClear()
+  notificationMock.on.mockClear()
 })
 
 afterEach(() => {
@@ -57,6 +59,7 @@ afterEach(() => {
 test('通知开启时发送任务与发布简要通知', async () => {
   const { notifications } = await loadModules()
   expect(notifications.notifyTaskReady(task)).toBe(true)
+  expect(notificationMock.on).toHaveBeenCalledWith('click', expect.any(Function))
   expect(notificationMock.ctor).toHaveBeenCalledWith({
     title: 'LeeDesk 待确认',
     body: 'demo 已完成处理，请在工作台确认切片与文案'
@@ -95,4 +98,17 @@ test('系统不支持通知时安全跳过', async () => {
   notificationMock.electronCtor.isSupported = () => false
   expect(notifications.notifyTaskReady(task)).toBe(false)
   notificationMock.electronCtor.isSupported = () => true
+})
+
+test('点击通知时调用窗口恢复回调', async () => {
+  const { notifications } = await loadModules()
+  const focusWindow = vi.fn()
+  notifications.setNotificationActivationHandler(focusWindow)
+
+  expect(notifications.notifyTaskReady(task)).toBe(true)
+  expect(notificationMock.on).toHaveBeenCalledWith('click', expect.any(Function))
+  const clickHandler = notificationMock.on.mock.calls[0]?.[1] as () => void
+
+  clickHandler()
+  expect(focusWindow).toHaveBeenCalledTimes(1)
 })
