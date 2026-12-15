@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbGenDrafts: (taskId: string) => ipcRenderer.invoke('wb:gen-drafts', taskId),
   wbSaveCopy: (taskId: string, copy: WbCopy) => ipcRenderer.invoke('wb:save-copy', taskId, copy),
   wbConfirm: (taskId: string) => ipcRenderer.invoke('wb:confirm', taskId),
+  wbRetryTask: (taskId: string): Promise<boolean> => ipcRenderer.invoke('wb:retry-task', taskId),
   wbReadTranscript: (taskId: string) => ipcRenderer.invoke('wb:read-transcript', taskId),
   wbReveal: (dirPath: string) => ipcRenderer.invoke('wb:reveal', dirPath),
   wbAnalyticsOverview: (): Promise<AnalyticsOverview> => ipcRenderer.invoke('analytics:overview'),

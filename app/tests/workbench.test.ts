@@ -212,3 +212,90 @@ test('inbox 文件事件稳定后自动创建任务且忽略非媒体文件', as
   expect(fs.existsSync(path.join(workspace, 'inbox', 'after-stop.mp4'))).toBe(true)
   watchSpy.mockRestore()
 })
+
+test('失败任务按失败步骤一键重试且成功后恢复', async () => {
+  const outsidePath = path.join(root, 'retry-video.mp4')
+  fs.writeFileSync(outsidePath, 'video')
+  const workbench = await loadWorkbench()
+  const task = workbench.createTask(outsidePath)
+  expect(task).not.toBeNull()
+  if (!task) throw new Error('重试测试任务创建失败')
+
+  await vi.waitFor(() => expect(task.status).toBe('ready'))
+  const spawnCountAfterCreate = engine.spawn.mock.calls.length
+
+  task.status = 'failed'
+  task.steps.transcribe = { status: 'failed', log: 'mock transcribe failed' }
+  expect(workbench.retryTask(task)).toBe(true)
+  expect(task.status).toBe('running')
+
+  await vi.waitFor(() => {
+    expect(task.status).toBe('ready')
+    expect(task.steps.transcribe.status).toBe('done')
+  })
+  expect(engine.spawn).toHaveBeenCalledTimes(spawnCountAfterCreate + 1)
+  expect(engine.spawn.mock.calls.at(-1)?.[1]).toContain('wb_transcribe.py')
+
+  // 已就绪任务不应被误触发。
+  expect(workbench.retryTask(task)).toBe(false)
+  expect(engine.spawn).toHaveBeenCalledTimes(spawnCountAfterCreate + 1)
+})
+
+test('切片失败重试保留人工切片并只重跑切片', async () => {
+  const outsidePath = path.join(root, 'retry-clips.mp4')
+  fs.writeFileSync(outsidePath, 'video')
+  const workbench = await loadWorkbench()
+  const task = workbench.createTask(outsidePath)
+  expect(task).not.toBeNull()
+  if (!task) throw new Error('切片重试测试任务创建失败')
+
+  await vi.waitFor(() => expect(task.status).toBe('ready'))
+  const clips = [{
+    index: 1,
+    title: '人工高光',
+    start: 0,
+    end: 30,
+    reason: '保留人工修改'
+  }]
+  task.clips = clips
+  task.status = 'failed'
+  task.steps.clips = { status: 'failed', log: 'mock clips failed' }
+
+  expect(workbench.retryTask(task)).toBe(true)
+  await vi.waitFor(() => {
+    expect(task.status).toBe('ready')
+    expect(task.steps.clips.status).toBe('done')
+  })
+  expect(task.clips).toEqual(clips)
+  expect(engine.spawn.mock.calls.at(-1)?.[1]).toContain('wb_slice.py')
+})
+
+test('切片重试失败时任务回到失败状态', async () => {
+  const outsidePath = path.join(root, 'retry-fail.mp4')
+  fs.writeFileSync(outsidePath, 'video')
+  const workbench = await loadWorkbench()
+  const task = workbench.createTask(outsidePath)
+  expect(task).not.toBeNull()
+  if (!task) throw new Error('失败重试测试任务创建失败')
+
+  await vi.waitFor(() => expect(task.status).toBe('ready'))
+  task.clips = [{ index: 1, title: '高光', start: 0, end: 30, reason: '' }]
+  task.status = 'failed'
+  task.steps.clips = { status: 'failed', log: 'old failure' }
+
+  engine.spawn.mockImplementation(() => {
+    const child = makeChild()
+    queueMicrotask(() => {
+      child.stderr.emit('data', 'mock retry failure')
+      child.emit('close', 1)
+    })
+    return child
+  })
+
+  expect(workbench.retryTask(task)).toBe(true)
+  await vi.waitFor(() => {
+    expect(task.status).toBe('failed')
+    expect(task.steps.clips.status).toBe('failed')
+  })
+  expect(task.steps.clips.log).toContain('mock retry failure')
+})

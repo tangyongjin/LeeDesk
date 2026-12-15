@@ -59,6 +59,7 @@ import {
   loadTasks,
   readTranscript,
   renderClips,
+  retryTask,
   saveCopy,
   scanInbox,
   setClips,
@@ -201,6 +202,11 @@ export function registerIpc(): void {
     const task = getTask(taskId)
     if (task) saveCopy(task, copy)
     return true
+  })
+
+  ipcMain.handle('wb:retry-task', (_event, taskId: string) => {
+    const task = getTask(taskId)
+    return task ? retryTask(task) : false
   })
 
   ipcMain.handle('wb:confirm', (_event, taskId: string) => {

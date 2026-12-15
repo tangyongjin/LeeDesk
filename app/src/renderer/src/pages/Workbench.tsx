@@ -331,6 +331,9 @@ function TaskCard(props: {
           {taskFailureReasons(task).map(({ step, reason }) => (
             <p key={step}><strong>{stepLabels[step]}失败：</strong>{reason}</p>
           ))}
+          <button type="button" onClick={() => void api.wbRetryTask(task.id).then(onChanged)}>
+            重试失败步骤
+          </button>
         </div>
       )}
 
@@ -649,6 +652,9 @@ function TaskCard(props: {
 
           {task.status === 'failed' && (
             <div className="wb-error">
+              <button type="button" onClick={() => void api.wbRetryTask(task.id).then(onChanged)}>
+                重试失败步骤
+              </button>
               {Object.entries(task.steps)
                 .filter(([, s]) => s.status === 'failed')
                 .map(([key, s]) => (

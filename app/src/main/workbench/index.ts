@@ -396,6 +396,7 @@ export function saveCopy(task: WorkbenchTask, copy: WbCopy): void {
 export function renderClips(task: WorkbenchTask): void {
   if (task.clips.length === 0) {
     task.steps.clips = step('failed', '没有切片，请先添加高光片段')
+    task.status = 'failed'
     touch(task)
     return
   }
@@ -418,7 +419,9 @@ export function renderClips(task: WorkbenchTask): void {
   ], (t, r) => {
     if (r.code !== 0) {
       t.steps.clips = step('failed', clipLog(r.stderr))
+      t.status = 'failed'
       touch(t)
+      notifyTaskFailed(t, '切片')
       return
     }
     const out = lastJsonLine(r.stdout)
@@ -428,6 +431,7 @@ export function renderClips(task: WorkbenchTask): void {
       if (hit?.file) clip.file = hit.file
     }
     t.steps.clips = step('done')
+    t.status = 'ready'
     touch(t)
   })
 }
@@ -435,6 +439,7 @@ export function renderClips(task: WorkbenchTask): void {
 export function genDrafts(task: WorkbenchTask): void {
   if (task.clips.length === 0) {
     task.steps.drafts = step('failed', '没有切片，请先添加高光片段')
+    task.status = 'failed'
     touch(task)
     return
   }
@@ -457,12 +462,33 @@ export function genDrafts(task: WorkbenchTask): void {
   ], (t, r) => {
     if (r.code !== 0) {
       t.steps.drafts = step('failed', clipLog(r.stderr))
+      t.status = 'failed'
       touch(t)
+      notifyTaskFailed(t, '剪映草稿')
       return
     }
     t.steps.drafts = step('done')
+    t.status = 'ready'
     touch(t)
   })
+}
+
+export function retryTask(task: WorkbenchTask): boolean {
+  if (task.status !== 'failed') return false
+
+  const order: Array<keyof WorkbenchTask['steps']> = [
+    'transcribe', 'master', 'clips', 'drafts'
+  ]
+  const failedStep = order.find((key) => task.steps[key]?.status === 'failed')
+  if (!failedStep) return false
+
+  task.status = 'running'
+  touch(task)
+  if (failedStep === 'transcribe') startTranscribe(task)
+  else if (failedStep === 'master') startMaster(task)
+  else if (failedStep === 'clips') renderClips(task)
+  else genDrafts(task)
+  return true
 }
 
 export function confirmTask(task: WorkbenchTask): void {
