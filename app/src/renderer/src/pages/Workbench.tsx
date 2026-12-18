@@ -30,6 +30,7 @@ import type {
 import { taskFailureReasons } from '../../../shared/failure'
 import { platformCopyIssues, selectedPlatformCopyIssues, wbPlatformLabels } from '../../../shared/workbench-copy'
 import {
+  filterAnalyticsAccounts,
   filterAnalyticsComments,
   filterAnalyticsRecords,
   type AnalyticsPlatformFilter
@@ -1236,6 +1237,7 @@ function AnalyticsPage(props: {
   const viewFilter = { platform: platformFilter, query }
   const filteredRecords = filterAnalyticsRecords(overview.records, viewFilter)
   const filteredComments = filterAnalyticsComments(overview.comments, viewFilter)
+  const filteredAccounts = filterAnalyticsAccounts(overview.accounts, viewFilter)
 
   return (
     <>
@@ -1263,7 +1265,7 @@ function AnalyticsPage(props: {
             placeholder="搜索标题、内容 ID、任务 / 包 ID、链接、评论作者或内容"
           />
         </div>
-        <small className="wb-hint">汇总卡片始终展示四平台全局数据；下方记录与评论跟随筛选。</small>
+        <small className="wb-hint">汇总卡片始终展示四平台全局数据；记录、评论与账号状态跟随筛选。</small>
       </section>
 
       <section className="wb-panel">
@@ -1323,11 +1325,12 @@ function AnalyticsPage(props: {
       <section className="wb-panel">
         <div className="wb-section-head">
           <h2>账号状态</h2>
-          <span>{overview.summary.accounts.total} 个账号</span>
+          <span>{filteredAccounts.length} / {overview.accounts.length} 个账号</span>
         </div>
         {overview.accounts.length === 0 && <div className="wb-empty">还没有账号状态数据。</div>}
+        {overview.accounts.length > 0 && filteredAccounts.length === 0 && <div className="wb-empty">当前筛选下没有账号状态。</div>}
         <div className="wb-account-list">
-          {overview.accounts.map((account) => (
+          {filteredAccounts.map((account) => (
             <article key={`${account.platform}-${account.accountName}`} className="wb-account">
               <div>
                 <strong>{platformLabels[account.platform]} · {account.accountName}</strong>

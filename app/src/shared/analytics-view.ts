@@ -1,4 +1,4 @@
-import type { AnalyticsComment, AnalyticsRecord, WbPlatform } from './types'
+import type { AnalyticsAccountStatus, AnalyticsComment, AnalyticsRecord, WbPlatform } from './types'
 
 export type AnalyticsPlatformFilter = WbPlatform | 'all'
 
@@ -41,5 +41,16 @@ export function filterAnalyticsComments(
     comment.author,
     comment.text,
     comment.externalCommentId
+  ]))
+}
+
+export function filterAnalyticsAccounts(
+  accounts: AnalyticsAccountStatus[],
+  filter: AnalyticsViewFilter
+): AnalyticsAccountStatus[] {
+  return accounts.filter((account) => matchesPlatform(account.platform, filter.platform) && matchesQuery(filter.query, [
+    account.accountName,
+    account.qualificationName,
+    account.message
   ]))
 }

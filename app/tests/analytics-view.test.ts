@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterAnalyticsComments, filterAnalyticsRecords } from '../src/shared/analytics-view'
+import { filterAnalyticsAccounts, filterAnalyticsComments, filterAnalyticsRecords } from '../src/shared/analytics-view'
 import type { AnalyticsComment, AnalyticsRecord } from '../src/shared/types'
 
 function record(overrides: Partial<AnalyticsRecord> = {}): AnalyticsRecord {
@@ -72,4 +72,27 @@ describe('analytics view filters', () => {
     const result = filterAnalyticsComments(comments, { platform: 'fuwuhao', query: '好用' })
     expect(result.map((item) => item.id)).toEqual(['comment-1'])
   })
+})
+
+it('account states follow platform and keyword filters', () => {
+  const accounts = [
+    {
+      platform: 'douyin' as const,
+      accountName: '主号',
+      loginValid: false,
+      publishQuotaUsed: 1,
+      publishQuotaLimit: 5
+    },
+    {
+      platform: 'fuwuhao' as const,
+      accountName: '服务号',
+      loginValid: true,
+      publishQuotaUsed: 0,
+      publishQuotaLimit: 5,
+      qualificationName: '认证资质'
+    }
+  ]
+  expect(filterAnalyticsAccounts(accounts, { platform: 'fuwuhao', query: '' })).toEqual([accounts[1]])
+  expect(filterAnalyticsAccounts(accounts, { platform: 'fuwuhao', query: '认证' })).toEqual([accounts[1]])
+  expect(filterAnalyticsAccounts(accounts, { platform: 'all', query: '主号' })).toEqual([accounts[0]])
 })
