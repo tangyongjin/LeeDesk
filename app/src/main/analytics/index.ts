@@ -454,6 +454,15 @@ export async function collectServiceAccountMetrics(recordId: string): Promise<An
   return getAnalyticsOverview()
 }
 
+export function exportAnalyticsSnapshot(): AnalyticsSnapshot {
+  const current = load()
+  return {
+    metrics: clone(current.metrics),
+    comments: clone(current.comments),
+    accounts: clone(current.accounts)
+  }
+}
+
 export function resetAnalyticsStoreForTests(): void {
   commentSenders.clear()
 

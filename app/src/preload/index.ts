@@ -76,6 +76,8 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbAnalyticsOverview: (): Promise<AnalyticsOverview> => ipcRenderer.invoke('analytics:overview'),
   wbImportAnalyticsSnapshot: (): Promise<AnalyticsOverview | null> =>
     ipcRenderer.invoke('analytics:import-snapshot'),
+  wbExportAnalyticsSnapshot: (): Promise<string | null> =>
+    ipcRenderer.invoke('analytics:export-snapshot'),
   wbSuggestCommentReply: (commentId: string, reply: string): Promise<AnalyticsComment> =>
     ipcRenderer.invoke('analytics:suggest-reply', commentId, reply),
   wbConfirmCommentReply: (commentId: string, reply?: string): Promise<AnalyticsComment> =>

@@ -1385,6 +1385,7 @@ export default function Workbench(): JSX.Element {
   const [publishChannels, setPublishChannels] = useState<PublishChannelInfo[]>([])
   const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null)
   const [analyticsImporting, setAnalyticsImporting] = useState(false)
+  const [analyticsExporting, setAnalyticsExporting] = useState(false)
   const [appSettings, setAppSettings] = useState<AppSettingsInfo | null>(null)
   const [settingsSaving, setSettingsSaving] = useState<'notifications' | 'login' | null>(null)
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null)
@@ -1632,8 +1633,7 @@ export default function Workbench(): JSX.Element {
           <div className="wb-toolbar">
             <button
               type="button"
-              className="primary-button"
-              disabled={analyticsImporting}
+              disabled={analyticsImporting || analyticsExporting}
               onClick={() => {
                 setAnalyticsImporting(true)
                 void api.wbImportAnalyticsSnapshot().then((result: AnalyticsOverview | null) => {
@@ -1642,6 +1642,18 @@ export default function Workbench(): JSX.Element {
               }}
             >
               {analyticsImporting ? '导入中…' : '导入数据快照'}
+            </button>
+            <button
+              type="button"
+              disabled={analyticsImporting || analyticsExporting}
+              onClick={() => {
+                setAnalyticsExporting(true)
+                void api.wbExportAnalyticsSnapshot().then((result: string | null) => {
+                  if (result) window.alert(`平台数据快照已导出：${result}`)
+                }).finally(() => setAnalyticsExporting(false))
+              }}
+            >
+              {analyticsExporting ? '导出中…' : '导出数据快照'}
             </button>
           </div>
         )}

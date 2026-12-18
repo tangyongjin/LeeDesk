@@ -85,6 +85,7 @@ export interface LeeDeskAPI {
   wbReveal: (dirPath: string) => Promise<boolean>
   wbAnalyticsOverview: () => Promise<AnalyticsOverview>
   wbImportAnalyticsSnapshot: () => Promise<AnalyticsOverview | null>
+  wbExportAnalyticsSnapshot: () => Promise<string | null>
   wbSuggestCommentReply: (commentId: string, reply: string) => Promise<AnalyticsComment>
   wbConfirmCommentReply: (commentId: string, reply?: string) => Promise<AnalyticsComment>
   wbSendCommentReply: (commentId: string) => Promise<AnalyticsComment>

@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { app, dialog, ipcMain, shell } from 'electron'
 import { getSettingsInfo, updateSettings } from '../settings'
 import { collectEnvironmentReadiness } from '../environment/readiness'
@@ -42,6 +43,7 @@ import {
   collectBrowserAnalyticsRecord,
   collectServiceAccountComments,
   collectServiceAccountMetrics,
+  exportAnalyticsSnapshot,
   importAnalyticsSnapshot,
   skipComment,
   sendCommentReply,
@@ -238,6 +240,24 @@ export function registerIpc(): void {
     const raw = JSON.parse(fs.readFileSync(result.filePaths[0], 'utf-8')) as AnalyticsSnapshot
     return importAnalyticsSnapshot(raw)
   })
+  ipcMain.handle('analytics:export-snapshot', async () => {
+    const result = await dialog.showSaveDialog({
+      title: '导出平台数据快照',
+      defaultPath: `analytics-snapshot-${new Date().toISOString().slice(0, 10)}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    })
+    if (result.canceled || !result.filePath) return null
+    if (!result.filePath.toLowerCase().endsWith('.json')) {
+      throw new Error('数据快照必须保存为 .json 文件')
+    }
+    const snapshot = exportAnalyticsSnapshot()
+    const tempPath = `${result.filePath}.tmp-${process.pid}-${Date.now()}`
+    fs.mkdirSync(path.dirname(result.filePath), { recursive: true })
+    fs.writeFileSync(tempPath, `${JSON.stringify(snapshot, null, 2)}\n`, { encoding: 'utf-8', mode: 0o600 })
+    fs.renameSync(tempPath, result.filePath)
+    return result.filePath
+  })
+
   ipcMain.handle('analytics:suggest-reply', (_event, commentId: string, reply: string) =>
     suggestCommentReply(commentId, reply))
   ipcMain.handle('analytics:confirm-reply', (_event, commentId: string, reply?: string) =>

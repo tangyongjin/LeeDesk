@@ -123,3 +123,14 @@ test('业务数据损坏时备份文件并抛出可定位错误', async () => {
   const backup = fs.readdirSync(path.join(workspace, 'analytics')).find((name) => name.startsWith('metrics.json.corrupt-'))
   expect(backup).toBeTruthy()
 })
+
+test('导出业务数据快照且不共享内部数组', async () => {
+  const { importAnalyticsSnapshot, exportAnalyticsSnapshot } = await import('../src/main/analytics')
+  await importAnalyticsSnapshot(snapshot())
+  const exported = exportAnalyticsSnapshot()
+  expect(exported.metrics).toHaveLength(2)
+  expect(exported.comments).toHaveLength(1)
+  expect(exported.accounts).toHaveLength(1)
+  exported.metrics[0]!.contentTitle = '已修改'
+  expect(fs.readFileSync(path.join(workspace, 'analytics', 'metrics.json'), 'utf-8')).not.toContain('已修改')
+})
