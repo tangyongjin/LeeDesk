@@ -329,10 +329,10 @@ export function registerIpc(): void {
   ipcMain.handle('publish:list', () => listPublishPackages())
   ipcMain.handle('publish:scan', () => scanPublishPackages())
   ipcMain.handle('publish:channels', () => getPublishChannelInfo())
-  ipcMain.handle('publish:start', (_event, packageId: string, platforms: WbPlatform[]) => {
-    return publishPackage(packageId, platforms)
+  ipcMain.handle('publish:start', (_event, packageId: string, platforms: WbPlatform[], publishMediaPath?: string) => {
+    return publishPackage(packageId, platforms, publishMediaPath)
   })
-  ipcMain.handle('publish:retry-failed', (_event, packageId: string) =>
-    retryFailedPublishPackage(packageId))
+  ipcMain.handle('publish:retry-failed', (_event, packageId: string, publishMediaPath?: string) =>
+    retryFailedPublishPackage(packageId, publishMediaPath))
   ipcMain.handle('publish:rpa-login', (_event, platform: WbPlatform) => openRpaLogin(platform))
 }

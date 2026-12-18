@@ -115,10 +115,10 @@ contextBridge.exposeInMainWorld('leedesk', {
   wbListPublishPackages: (): Promise<PublishPackage[]> => ipcRenderer.invoke('publish:list'),
   wbScanPublishPackages: (): Promise<PublishPackage[]> => ipcRenderer.invoke('publish:scan'),
   wbPublishChannels: (): Promise<PublishChannelInfo[]> => ipcRenderer.invoke('publish:channels'),
-  wbPublishPackage: (packageId: string, platforms: WbPlatform[]): Promise<PublishPackage> =>
-    ipcRenderer.invoke('publish:start', packageId, platforms),
-  wbRetryPublishPackage: (packageId: string): Promise<PublishPackage | null> =>
-    ipcRenderer.invoke('publish:retry-failed', packageId),
+  wbPublishPackage: (packageId: string, platforms: WbPlatform[], publishMediaPath?: string): Promise<PublishPackage> =>
+    ipcRenderer.invoke('publish:start', packageId, platforms, publishMediaPath),
+  wbRetryPublishPackage: (packageId: string, publishMediaPath?: string): Promise<PublishPackage | null> =>
+    ipcRenderer.invoke('publish:retry-failed', packageId, publishMediaPath),
   wbOpenRpaLogin: (platform: WbPlatform): Promise<RpaLoginSession> =>
     ipcRenderer.invoke('publish:rpa-login', platform),
   wbGetSettings: (): Promise<AppSettingsInfo> => ipcRenderer.invoke('app:get-settings'),

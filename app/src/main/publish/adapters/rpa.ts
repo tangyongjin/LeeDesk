@@ -65,8 +65,9 @@ async function publishWithRpa(
   input: PublishAdapterInput
 ): Promise<PublishAdapterResult> {
   const config = RPA_CONFIG[platform]
-  if (!fs.existsSync(input.package.mediaPath)) {
-    throw new Error(`RPA 成片文件不存在：${input.package.mediaPath}`)
+  const mediaPath = input.publishMediaPath ?? input.package.mediaPath
+  if (!fs.existsSync(mediaPath)) {
+    throw new Error(`RPA 成片文件不存在：${mediaPath}`)
   }
 
   const profileDir = getProfileDir(platform)
@@ -86,7 +87,7 @@ async function publishWithRpa(
       state: 'visible',
       timeout: 5 * 60_000
     })
-    await page.setInputFiles(config.fileSelector, input.package.mediaPath)
+    await page.setInputFiles(config.fileSelector, mediaPath)
 
     const text = copyText(input.package, platform)
     if (config.titleSelector) {

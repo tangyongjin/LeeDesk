@@ -25,6 +25,7 @@ export interface PublishAdapterResult {
 export interface PublishAdapterInput {
   package: PublishPackage
   platform: WbPlatform
+  publishMediaPath?: string
 }
 
 export interface PublishAdapter {
@@ -239,9 +240,32 @@ export function clearPublishAdapters(): void {
   adapters.clear()
 }
 
+function resolvePublishMediaPath(
+  package_: PublishPackage,
+  targets: WbPlatform[],
+  publishMediaPath?: string
+): string {
+  if (!publishMediaPath) return package_.mediaPath
+
+  const packageDir = path.resolve(package_.dir)
+  const resolved = path.resolve(publishMediaPath)
+  const relative = path.relative(packageDir, resolved)
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new Error('发布媒体必须位于当前发布包目录内')
+  }
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+    throw new Error(`发布媒体文件不存在：${resolved}`)
+  }
+  if (targets.some((platform) => platform !== 'fuwuhao') && path.extname(resolved).toLowerCase() !== '.mp4') {
+    throw new Error('视频平台发布媒体必须是 .mp4 切片')
+  }
+  return resolved
+}
+
 export async function publishPackage(
   packageId: string,
-  targets: WbPlatform[]
+  targets: WbPlatform[],
+  publishMediaPath?: string
 ): Promise<PublishPackage> {
   const package_ = packages.find((item) => item.id === packageId)
   if (!package_) throw new Error(`发布包不存在：${packageId}`)
@@ -254,6 +278,11 @@ export async function publishPackage(
   if (!fs.existsSync(package_.mediaPath)) {
     throw new Error(`成片文件不存在：${package_.mediaPath}`)
   }
+  const resolvedPublishMediaPath = resolvePublishMediaPath(
+    package_,
+    uniqueTargets,
+    publishMediaPath
+  )
 
   const copyIssues = selectedPlatformCopyIssues(uniqueTargets, package_.copy)
   if (copyIssues.length > 0) {
@@ -299,7 +328,10 @@ export async function publishPackage(
     try {
       const result = await adapter.publish({
         package: clone(package_),
-        platform
+        platform,
+        publishMediaPath: platform === 'fuwuhao'
+          ? undefined
+          : resolvedPublishMediaPath
       })
       package_.platforms[platform] = {
         ...package_.platforms[platform],
@@ -328,7 +360,8 @@ export async function publishPackage(
 }
 
 export async function retryFailedPublishPackage(
-  packageId: string
+  packageId: string,
+  publishMediaPath?: string
 ): Promise<PublishPackage | null> {
   const package_ = packages.find((item) => item.id === packageId)
   if (!package_ || package_.status !== 'failed') return null
@@ -343,7 +376,7 @@ export async function retryFailedPublishPackage(
   )
   if (failedTargets.length === 0) return null
 
-  return await publishPackage(packageId, failedTargets)
+  return await publishPackage(packageId, failedTargets, publishMediaPath)
 }
 
 export function getPublishWorkspaceInfo(): { workspace: string; packagesFile: string; count: number } {

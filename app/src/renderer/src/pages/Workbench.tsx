@@ -72,6 +72,10 @@ interface TaskEdit {
   copy?: WbCopy
 }
 
+function mediaFileName(filePath: string): string {
+  return filePath.split(/[\\/]/).pop() ?? filePath
+}
+
 function clipUrl(filePath: string): string {
   return `asset://local/${encodeURIComponent(filePath)}`
 }
@@ -768,6 +772,8 @@ function PublishPackageCard(props: {
   const [selected, setSelected] = useState<WbPlatform[]>([])
   const selectedCopyIssues = selectedPlatformCopyIssues(selected, pkg.copy)
   const [publishing, setPublishing] = useState(false)
+  const [publishMediaPath, setPublishMediaPath] = useState(pkg.mediaPath)
+
   const [showMediaPreview, setShowMediaPreview] = useState(false)
   const [showClipPreviews, setShowClipPreviews] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -818,7 +824,7 @@ function PublishPackageCard(props: {
     setPublishing(true)
     setError(null)
     try {
-      await api.wbPublishPackage(pkg.id, selected)
+      await api.wbPublishPackage(pkg.id, selected, publishMediaPath)
       onChanged()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -832,7 +838,7 @@ function PublishPackageCard(props: {
     setPublishing(true)
     setError(null)
     try {
-      await api.wbRetryPublishPackage(pkg.id)
+      await api.wbRetryPublishPackage(pkg.id, publishMediaPath)
       onChanged()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -864,14 +870,34 @@ function PublishPackageCard(props: {
         </div>
       </header>
 
-      <div className="wb-package-meta">
-        <code>{pkg.mediaPath}</code>
-        <span>{pkg.mediaType === 'master' ? '播客正片' : '源素材'}</span>
-      </div>
+      <section className="wb-package-preview">
+        <div className="wb-section-head">
+          <h4>发布媒体</h4>
+          <small>服务号固定使用播客正片，不受此选择影响。</small>
+        </div>
+        <div className="wb-package-media-select">
+          <span>目标媒体</span>
+          <select
+            value={publishMediaPath}
+            disabled={publishing}
+            onChange={(event) => setPublishMediaPath(event.target.value)}
+          >
+            <option value={pkg.mediaPath}>
+              {pkg.mediaType === 'master' ? '播客正片' : '源素材'} · {mediaFileName(pkg.mediaPath)}
+            </option>
+            {pkg.clips.filter((clip) => clip.file).map((clip) => (
+              <option key={clip.index} value={clip.file}>
+                {clip.title} · {mediaFileName(clip.file ?? '')}
+              </option>
+            ))}
+          </select>
+        </div>
+        <code>{publishMediaPath}</code>
+      </section>
 
       <section className="wb-package-preview">
         <div className="wb-section-head">
-          <h4>成片预览</h4>
+          <h4>目标媒体预览</h4>
           <button
             type="button"
             onClick={() => setShowMediaPreview((current) => !current)}
@@ -881,19 +907,19 @@ function PublishPackageCard(props: {
         </div>
         {!showMediaPreview ? (
           <small>点击「查看成片预览」后加载本地文件。</small>
-        ) : isAudioMediaPath(pkg.mediaPath) ? (
+        ) : isAudioMediaPath(publishMediaPath) ? (
           <audio
             className="wb-package-media-audio"
             controls
             preload="metadata"
-            src={clipUrl(pkg.mediaPath)}
+            src={clipUrl(publishMediaPath)}
           />
         ) : (
           <video
             className="wb-package-media-video"
             controls
             preload="metadata"
-            src={clipUrl(pkg.mediaPath)}
+            src={clipUrl(publishMediaPath)}
           />
         )}
       </section>

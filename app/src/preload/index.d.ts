@@ -111,7 +111,7 @@ export interface LeeDeskAPI {
   wbListPublishPackages: () => Promise<PublishPackage[]>
   wbScanPublishPackages: () => Promise<PublishPackage[]>
   wbPublishChannels: () => Promise<PublishChannelInfo[]>
-  wbPublishPackage: (packageId: string, platforms: WbPlatform[]) => Promise<PublishPackage>
+  wbPublishPackage: (packageId: string, platforms: WbPlatform[], publishMediaPath?: string) => Promise<PublishPackage>
   wbOpenRpaLogin: (platform: WbPlatform) => Promise<RpaLoginSession>
   wbGetSettings: () => Promise<AppSettingsInfo>
   wbEnvironmentReadiness: () => Promise<EnvironmentReadiness>

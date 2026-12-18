@@ -345,3 +345,104 @@ test('发布失败重试只调用失败平台且不重复成功平台', async ()
   expect(douyinCalls).toBe(1)
   expect(xiaohongshuCalls).toBe(2)
 })
+
+test('发布目标媒体默认沿用成片，传入切片时注入 RPA 通道', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'podcast_master.mp3')
+  const clipPath = path.join(taskDir, 'clips', '01_高光片段1.mp4')
+  fs.mkdirSync(path.dirname(clipPath), { recursive: true })
+  fs.writeFileSync(mediaPath, 'master')
+  fs.writeFileSync(clipPath, 'clip')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-target-media',
+    task: 'target media',
+    status: 'confirmed',
+    source: mediaPath,
+    clips: [{ index: 1, title: '高光片段1', start: 0, end: 20 }],
+    copy: {
+      douyin: { title: '抖音标题', body: '抖音正文', tags: '', cover: '' },
+      xiaohongshu: { title: '小红书标题', body: '小红书正文', tags: '', cover: '' },
+      shipinhao: { title: '视频号标题', body: '视频号正文', tags: '', cover: '' },
+      fuwuhao: { title: '服务号标题', body: '服务号正文', tags: '', cover: '' }
+    },
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  publish.scanPublishPackages()
+  const inputs: Array<{ platform: string; publishMediaPath?: string; packageMediaPath: string }> = []
+  for (const platform of ['douyin', 'xiaohongshu', 'shipinhao', 'fuwuhao'] as const) {
+    publish.registerPublishAdapter(platform, {
+      publish: async (input) => {
+        inputs.push({
+          platform,
+          publishMediaPath: input.publishMediaPath,
+          packageMediaPath: input.package.mediaPath
+        })
+        return { message: 'ok' }
+      }
+    })
+  }
+
+  await publish.publishPackage('task-target-media', ['douyin', 'xiaohongshu', 'shipinhao'])
+  expect(inputs.map((item) => item.publishMediaPath))
+    .toEqual([mediaPath, mediaPath, mediaPath])
+
+  inputs.length = 0
+  await publish.publishPackage('task-target-media', ['douyin', 'xiaohongshu', 'shipinhao'], clipPath)
+  expect(inputs.map((item) => item.publishMediaPath))
+    .toEqual([clipPath, clipPath, clipPath])
+
+  inputs.length = 0
+  await publish.publishPackage('task-target-media', ['fuwuhao'], clipPath)
+  expect(inputs[0]).toMatchObject({
+    platform: 'fuwuhao',
+    publishMediaPath: undefined,
+    packageMediaPath: mediaPath
+  })
+})
+
+test('发布目标媒体路径非法时拦截且不改变状态', async () => {
+  const taskDir = path.join(workspace, 'output', '2026-12-14-demo')
+  const mediaPath = path.join(taskDir, 'podcast_master.mp3')
+  const outsidePath = path.join(workspace, 'outside.mp4')
+  const audioClipPath = path.join(taskDir, '01_高光片段1.mp3')
+  fs.writeFileSync(mediaPath, 'master')
+  fs.writeFileSync(outsidePath, 'outside')
+  fs.writeFileSync(audioClipPath, 'audio')
+  fs.writeFileSync(path.join(taskDir, 'manifest.json'), JSON.stringify({
+    taskId: 'task-invalid-media',
+    task: 'invalid media',
+    status: 'confirmed',
+    source: mediaPath,
+    copy: {
+      douyin: { title: '抖音标题', body: '抖音正文', tags: '', cover: '' },
+      xiaohongshu: { title: '小红书标题', body: '小红书正文', tags: '', cover: '' },
+      shipinhao: { title: '视频号标题', body: '视频号正文', tags: '', cover: '' },
+      fuwuhao: { title: '服务号标题', body: '服务号正文', tags: '', cover: '' }
+    },
+    confirmedAt: '2026-12-14T00:00:00.000Z'
+  }))
+
+  const publish = await loadPublish()
+  publish.scanPublishPackages()
+  let calls = 0
+  publish.registerPublishAdapter('douyin', {
+    publish: async () => {
+      calls += 1
+      return { message: 'ok' }
+    }
+  })
+
+  await expect(publish.publishPackage('task-invalid-media', ['douyin'], outsidePath))
+    .rejects.toThrow('发布媒体必须位于当前发布包目录内')
+  await expect(publish.publishPackage('task-invalid-media', ['douyin'], path.join(taskDir, 'missing.mp4')))
+    .rejects.toThrow('发布媒体文件不存在')
+  await expect(publish.publishPackage('task-invalid-media', ['douyin'], audioClipPath))
+    .rejects.toThrow('视频平台发布媒体必须是 .mp4 切片')
+  expect(calls).toBe(0)
+
+  const result = publish.listPublishPackages().find((item) => item.id === 'task-invalid-media')
+  expect(result?.status).toBe('pending')
+  expect(result?.platforms.douyin.status).toBe('pending')
+})

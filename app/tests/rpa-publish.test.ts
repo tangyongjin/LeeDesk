@@ -231,3 +231,22 @@ test('服务号不支持浏览器登录助手', async () => {
   await expect(openRpaLogin('fuwuhao')).rejects.toThrow('服务号使用官方 API，不需要浏览器登录')
   expect(launchPersistentContext).not.toHaveBeenCalled()
 })
+
+test('RPA 优先上传显式选择的发布媒体', async () => {
+  const { createDouyinRpaAdapter } = await import('../src/main/publish/adapters/rpa')
+  const pkg = makePackage()
+  const clipPath = path.join(pkg.dir, 'clips', '01_高光片段1.mp4')
+  fs.mkdirSync(path.dirname(clipPath), { recursive: true })
+  fs.writeFileSync(clipPath, 'clip')
+  const { page, context } = createContext()
+  launchPersistentContext.mockResolvedValue(context)
+
+  await createDouyinRpaAdapter().publish({
+    package: pkg,
+    platform: 'douyin',
+    publishMediaPath: clipPath
+  })
+
+  expect(page.setInputFiles).toHaveBeenCalledWith('input[type=file]', clipPath)
+  expect(context.close).toHaveBeenCalled()
+})

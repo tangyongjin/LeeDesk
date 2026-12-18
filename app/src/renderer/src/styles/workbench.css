@@ -37,6 +37,8 @@
 .wb-package-preview { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--wb-border); border-radius: 10px; background: var(--wb-panel); }
 .wb-package-preview .wb-section-head { margin: 0; }
 .wb-package-preview small { color: var(--wb-muted); }
+.wb-package-media-select { display: grid; gap: 6px; }
+.wb-package-media-select > code { font-size: 12px; color: var(--wb-muted); overflow-wrap: anywhere; }
 .wb-package-media-video { width: 100%; max-height: 540px; border-radius: 9px; background: #111318; }
 .wb-package-media-audio { width: 100%; }
 .wb-package-preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
