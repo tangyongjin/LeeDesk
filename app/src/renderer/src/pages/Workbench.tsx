@@ -1096,28 +1096,53 @@ function AnalyticsCommentRow(props: {
   )
 }
 
+type CollectActionKey = 'metrics' | 'comments' | 'browser'
+
+type CollectActionState = {
+  busy: boolean
+  tone: 'success' | 'error'
+  message: string
+}
+
 function AnalyticsRecordRow(props: {
   record: AnalyticsRecord
   onChanged: () => void
   onError: (message: string) => void
 }): JSX.Element {
   const { record, onChanged, onError } = props
-  const [busy, setBusy] = useState(false)
+  const [actionStates, setActionStates] = useState<Partial<Record<CollectActionKey, CollectActionState>>>({})
+  const isBusy = Object.values(actionStates).some((state) => state?.busy)
   const sourceLabels: Record<string, string> = {
     manual_import: '手动导入', platform_api: '平台接口', browser_rpa: '浏览器采集'
   }
 
-  const run = async (action: () => Promise<unknown>): Promise<void> => {
-    setBusy(true)
+  const setActionState = (key: CollectActionKey, state: CollectActionState | null): void => {
+    setActionStates((current) => {
+      const next = { ...current }
+      if (state) next[key] = state
+      else delete next[key]
+      return next
+    })
+  }
+
+  const run = async (
+    key: CollectActionKey,
+    successMessage: string,
+    action: () => Promise<unknown>
+  ): Promise<void> => {
+    setActionState(key, { busy: true, tone: 'success', message: '采集中…' })
     try {
       await action()
+      setActionState(key, { busy: false, tone: 'success', message: successMessage })
       onChanged()
     } catch (error) {
-      onError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
+      const message = error instanceof Error ? error.message : String(error)
+      setActionState(key, { busy: false, tone: 'error', message })
+      onError(message)
     }
   }
+
+  const closeActionState = (key: CollectActionKey): void => setActionState(key, null)
 
   return (
     <article className="wb-record">
@@ -1132,34 +1157,57 @@ function AnalyticsRecordRow(props: {
         {record.externalContentId && <small>平台内容 ID：{record.externalContentId}</small>}
         {record.contentUrl && <small>内容链接：{record.contentUrl}</small>}
       </div>
-      {record.platform === 'fuwuhao' ? (
-        <div className="wb-record-actions">
-          <button
-            type="button"
-            disabled={busy}
-            title="通过服务号官方 API 采集表现数据"
-            onClick={() => void run(() => window.leedesk.wbCollectServiceAccountMetrics(record.id))}
-          >
-            {busy ? '采集中…' : '官方采集'}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            title="通过服务号官方 API 采集评论"
-            onClick={() => void run(() => window.leedesk.wbCollectServiceAccountComments(record.id))}
-          >
-            {busy ? '采集中…' : '采集评论'}
-          </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void run(() => window.leedesk.wbCollectAnalyticsRecord(record.id))}
-        >
-          {busy ? '采集中…' : '浏览器采集'}
-        </button>
-      )}
+      <div className="wb-record-feedback">
+        {record.platform === 'fuwuhao' ? (
+          <div className="wb-record-actions">
+            <button
+              type="button"
+              disabled={isBusy}
+              aria-busy={actionStates.metrics?.busy ?? false}
+              title="通过服务号官方 API 采集表现数据"
+              onClick={() => void run('metrics', '表现数据采集成功', () => window.leedesk.wbCollectServiceAccountMetrics(record.id))}
+            >
+              {actionStates.metrics?.busy ? '表现采集中…' : '官方采集'}
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              aria-busy={actionStates.comments?.busy ?? false}
+              title="通过服务号官方 API 采集评论"
+              onClick={() => void run('comments', '评论采集成功', () => window.leedesk.wbCollectServiceAccountComments(record.id))}
+            >
+              {actionStates.comments?.busy ? '评论采集中…' : '采集评论'}
+            </button>
+          </div>
+        ) : (
+          <div className="wb-record-actions">
+            <button
+              type="button"
+              disabled={isBusy}
+              aria-busy={actionStates.browser?.busy ?? false}
+              onClick={() => void run('browser', '浏览器采集成功', () => window.leedesk.wbCollectAnalyticsRecord(record.id))}
+            >
+              {actionStates.browser?.busy ? '采集中…' : '浏览器采集'}
+            </button>
+          </div>
+        )}
+        {(['metrics', 'comments', 'browser'] as CollectActionKey[]).map((key) => {
+          const state = actionStates[key]
+          if (!state?.message || state.busy) return null
+          return (
+            <div
+              key={key}
+              className={`wb-collect-state wb-collect-state-${state.tone}`}
+              role={state.tone === 'error' ? 'alert' : 'status'}
+            >
+              <span>{state.message}</span>
+              <button type="button" className="wb-collect-state-close" onClick={() => closeActionState(key)}>
+                关闭
+              </button>
+            </div>
+          )
+        })}
+      </div>
     </article>
   )
 }

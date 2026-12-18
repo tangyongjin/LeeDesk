@@ -59,6 +59,64 @@
 .wb-package-generation-item > div { min-width: 0; display: grid; gap: 3px; }
 .wb-package-generation-item small { display: block; color: var(--wb-muted); overflow-wrap: anywhere; }
 
+/* 073 · Inline collect feedback */
+.wb-record-feedback {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: min(260px, 100%);
+}
+
+.wb-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.wb-collect-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--wb-control-border);
+  background: var(--wb-surface-soft);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.wb-collect-state span {
+  min-width: 0;
+}
+
+.wb-collect-state-close {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wb-collect-state-success {
+  border-color: #a7d3bb;
+  background: #edfaf2;
+  color: #176945;
+}
+
+.wb-collect-state-error {
+  border-color: var(--wb-danger-border);
+  background: var(--wb-danger-bg);
+  color: var(--wb-danger);
+}
+
+.wb-collect-state-error .wb-collect-state-close {
+  color: inherit;
+  border-color: currentColor;
+  background: transparent;
+}
+
 /* 050 · Workbench visual system */
 .wb-page {
   --wb-accent: #4f46e5;

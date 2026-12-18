@@ -638,3 +638,10 @@
 - ffmpeg 滤镜尺寸参数必须用 `x` 分隔（`s=920x600`），用冒号会被当成参数分隔符报错。
 - 剪映 Mac 新版 App 名为 `VideoFusion-macOS.app`（bundle id `com.lemon.lvpro`），草稿库在 `~/Movies/JianyingPro/User Data/Projects/com.lveditor.draft/`。
 - Whisper 段落有微重叠，剪映同一文本轨会报 SegmentOverlap，需每条字幕独立 track。
+
+### 073 服务号采集行内状态与错误提示优化（2026-12-18）
+- 「官方采集」「采集评论」状态分离，按钮可分别显示表现采集或评论采集中
+- 采集成功与失败都会保留在对应记录卡片内；失败原因可手动关闭，不自动消失
+- 浏览器采集同样补充行内成功 / 失败反馈
+- 全局错误提示继续保留；不改变表现、评论数据结构，不触发真实外发
+- 验证结果：typecheck、18 个测试文件 / 108 条用例、build 与真实环境检查通过
