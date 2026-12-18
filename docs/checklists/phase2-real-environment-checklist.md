@@ -298,7 +298,7 @@
 - [ ] 预期只合并成功读取的指标，不会产生重复记录。
 - [ ] 未配置、缺少内容 ID、控件缺失或成功确认缺失时，预期明确失败且业务数据不变。
 - [ ] 采集后人工复核浏览器页面；`workbench/config/` 与 `workbench/rpa-profiles/` 不提交。
-- [ ] 服务号不使用浏览器采集；点击「官方采集」后使用 `externalContentId` 对应的微信文章 ID 调用 `/datacube/getarticletotal`。
+- [ ] 服务号不使用浏览器采集；点击「官方采集」后使用 `externalContentId` 对应的微信文章 ID 调用 `/datacube/getarticletotaldetail`。
 - [ ] 服务号成功采集后记录来源变为 `platform_api`；未配置凭据、缺少文章 ID、找不到文章数据或 API 失败时业务数据不变。
 - [ ] 服务号点击「采集评论」后调用 `/cgi-bin/comment/list`，成功后解析为 `pending` 评论并幂等合并；API 失败时不写入。
 
