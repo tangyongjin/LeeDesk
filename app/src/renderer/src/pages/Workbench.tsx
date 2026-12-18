@@ -29,6 +29,11 @@ import type {
 } from '../../../shared/types'
 import { taskFailureReasons } from '../../../shared/failure'
 import { platformCopyIssues, selectedPlatformCopyIssues, wbPlatformLabels } from '../../../shared/workbench-copy'
+import {
+  filterAnalyticsComments,
+  filterAnalyticsRecords,
+  type AnalyticsPlatformFilter
+} from '../../../shared/analytics-view'
 
 const stepLabels: Record<string, string> = {
   transcribe: '转写',
@@ -1218,6 +1223,8 @@ function AnalyticsPage(props: {
   onError: (message: string) => void
 }): JSX.Element {
   const { overview, onChanged, onError } = props
+  const [platformFilter, setPlatformFilter] = useState<AnalyticsPlatformFilter>('all')
+  const [query, setQuery] = useState('')
   const metricLabels: Array<[keyof AnalyticsMetrics, string]> = [
     ['views', '播放'], ['likes', '点赞'], ['comments', '评论'], ['shares', '分享'],
     ['saves', '收藏'], ['clicks', '点击'], ['conversions', '转化'], ['revenue', '收益']
@@ -1226,9 +1233,39 @@ function AnalyticsPage(props: {
   const platformLabels: Record<string, string> = {
     douyin: '抖音', xiaohongshu: '小红书', shipinhao: '视频号', fuwuhao: '服务号'
   }
+  const viewFilter = { platform: platformFilter, query }
+  const filteredRecords = filterAnalyticsRecords(overview.records, viewFilter)
+  const filteredComments = filterAnalyticsComments(overview.comments, viewFilter)
 
   return (
     <>
+      <section className="wb-panel">
+        <div className="wb-section-head">
+          <h2>数据筛选</h2>
+          <span>{filteredRecords.length} / {overview.records.length} 条内容</span>
+        </div>
+        <div className="wb-data-filter">
+          <div className="wb-platform-filter">
+            {(['all', ...platformKeys] as AnalyticsPlatformFilter[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={platformFilter === key ? 'active' : ''}
+                onClick={() => setPlatformFilter(key)}
+              >
+                {key === 'all' ? '全部' : platformLabels[key]}
+              </button>
+            ))}
+          </div>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索标题、内容 ID、任务 / 包 ID、链接、评论作者或内容"
+          />
+        </div>
+        <small className="wb-hint">汇总卡片始终展示四平台全局数据；下方记录与评论跟随筛选。</small>
+      </section>
+
       <section className="wb-panel">
         <div className="wb-section-head">
           <h2>平台表现汇总</h2>
@@ -1256,11 +1293,12 @@ function AnalyticsPage(props: {
       <section className="wb-panel">
         <div className="wb-section-head">
           <h2>表现记录</h2>
-          <span>{overview.records.length} 条内容</span>
+          <span>{filteredRecords.length} / {overview.records.length} 条内容</span>
         </div>
         {overview.records.length === 0 && <div className="wb-empty">还没有表现数据。</div>}
+        {overview.records.length > 0 && filteredRecords.length === 0 && <div className="wb-empty">当前筛选下没有表现数据。</div>}
         <div className="wb-record-list">
-          {overview.records.map((record) => (
+          {filteredRecords.map((record) => (
             <AnalyticsRecordRow key={record.id} record={record} onChanged={onChanged} onError={onError} />
           ))}
         </div>
@@ -1270,11 +1308,12 @@ function AnalyticsPage(props: {
       <section className="wb-panel">
         <div className="wb-section-head">
           <h2>评论聚合</h2>
-          <span>{overview.summary.comments.total} 条 · {overview.summary.comments.confirmed} 条已确认</span>
+          <span>{filteredComments.length} / {overview.comments.length} 条</span>
         </div>
         {overview.comments.length === 0 && <div className="wb-empty">还没有评论数据。</div>}
+        {overview.comments.length > 0 && filteredComments.length === 0 && <div className="wb-empty">当前筛选下没有评论。</div>}
         <div className="wb-comment-list">
-          {overview.comments.map((comment) => (
+          {filteredComments.map((comment) => (
             <AnalyticsCommentRow key={comment.id} comment={comment} onChanged={onChanged} onError={onError} />
           ))}
         </div>
