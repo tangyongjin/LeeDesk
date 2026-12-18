@@ -53,16 +53,20 @@ export interface WeChatServiceAccountComment {
   createdAt: string
 }
 
+interface WeChatArticleDataDetail extends Record<string, unknown> {
+  stat_date?: string
+  read_user?: number | string
+  share_user?: number | string
+  like_user?: number | string
+  comment_count?: number | string
+  collection_user?: number | string
+  redirect_ori_page_user?: number | string
+}
+
 interface WeChatArticleDataItem extends Record<string, unknown> {
   msgid?: string | number
   msg_data_id?: string | number
-  int_page_read_count?: number | string
-  int_page_like_count?: number | string
-  like_count?: number | string
-  comment_count?: number | string
-  share_count?: number | string
-  add_to_fav_count?: number | string
-  ori_page_read_count?: number | string
+  detail_list?: WeChatArticleDataDetail[]
 }
 
 interface WeChatArticleDataResponse extends WeChatResponse {
@@ -465,7 +469,7 @@ export async function collectWeChatServiceAccountMetrics(
 
   const token = await fetchToken(config)
   const date = weChatArticleDate(publishedAt)
-  const metricsUrl = new URL('/datacube/getarticletotal', config.apiBase)
+  const metricsUrl = new URL('/datacube/getarticletotaldetail', config.apiBase)
   metricsUrl.searchParams.set('access_token', token)
   const response = await fetch(metricsUrl, {
     method: 'POST',
@@ -480,15 +484,16 @@ export async function collectWeChatServiceAccountMetrics(
     const ids = [candidate.msgid, candidate.msg_data_id, String(candidate.msgid ?? '').split('_')[0]]
     return ids.some((id) => String(id ?? '').trim() === contentId)
   })
-  if (!item) throw new Error(`找不到服务号文章表现数据：${contentId}（${date}）`)
+  const latestDetail = item?.detail_list?.[item.detail_list.length - 1]
+  if (!latestDetail) throw new Error(`找不到服务号文章表现数据：${contentId}（${date}）`)
 
   const result: Partial<AnalyticsMetrics> = {}
-  const views = weChatMetric(item, ['int_page_read_count'])
-  const likes = weChatMetric(item, ['int_page_like_count', 'like_count'])
-  const comments = weChatMetric(item, ['comment_count'])
-  const shares = weChatMetric(item, ['share_count'])
-  const saves = weChatMetric(item, ['add_to_fav_count'])
-  const clicks = weChatMetric(item, ['ori_page_read_count'])
+  const views = weChatMetric(latestDetail, ['read_user'])
+  const likes = weChatMetric(latestDetail, ['like_user'])
+  const comments = weChatMetric(latestDetail, ['comment_count'])
+  const shares = weChatMetric(latestDetail, ['share_user'])
+  const saves = weChatMetric(latestDetail, ['collection_user'])
+  const clicks = weChatMetric(latestDetail, ['redirect_ori_page_user'])
   if (views !== undefined) result.views = views
   if (likes !== undefined) result.likes = likes
   if (comments !== undefined) result.comments = comments

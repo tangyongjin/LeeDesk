@@ -87,20 +87,22 @@ test('服务号表现数据成功解析并合并', async () => {
       errcode: 0,
       errmsg: 'ok',
       list: [{
-        msgid: 'msgid-1',
-        msg_data_id: 'msg-1',
-        int_page_read_count: 1234,
-        int_page_like_count: 56,
-        comment_count: 7,
-        share_count: 8,
-        add_to_fav_count: 9,
-        ori_page_read_count: 6
+        msgid: 'msg-1_1',
+        detail_list: [{
+          stat_date: '2026-12-14',
+          read_user: 1234,
+          share_user: 8,
+          like_user: 56,
+          comment_count: 7,
+          collection_user: 9,
+          redirect_ori_page_user: 6
+        }]
       }]
     }))
 
   const overview = await collectServiceAccountMetrics('service-record-1')
   expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/cgi-bin/token')
-  expect(String(fetchMock.mock.calls[1]?.[0])).toBe('https://wx.example.com/datacube/getarticletotal?access_token=token-1')
+  expect(String(fetchMock.mock.calls[1]?.[0])).toBe('https://wx.example.com/datacube/getarticletotaldetail?access_token=token-1')
   expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
     method: 'POST',
     body: JSON.stringify({ begin_date: '2026-12-14', end_date: '2026-12-14' })
